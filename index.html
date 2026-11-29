@@ -106,7 +106,7 @@ function vAn(){const a=S.an;return `<div class="c"><h3 style="margin:0">Question
 async function gen(){
  const a=S.an;if(document.getElementById('a_n')){a.examName=$('#a_n').value;a.optionsPerQuestion=+$('#a_o').value||4;a.marksPerQuestion=+$('#a_m').value;a.negativeMarks=+$('#a_g').value;a.durationMinutes=+$('#a_d').value||180;document.querySelectorAll('.a_s').forEach(i=>a.subjects[+i.dataset.i].count=+i.value||0);a.totalQuestions=a.subjects.reduce((x,s)=>x+s.count,0)}
  S.err='';const k=a.optionsPerQuestion,jobs=[];
- a.subjects.forEach(s=>{for(let n=s.count,i=0;n>0;i++){const c=Math.min(8,n);jobs.push({s,c});n-=c}});
+ a.subjects.forEach(s=>{for(let n=s.count,i=0;n>0;i++){const c=Math.min(5,n);jobs.push({s,c});n-=c}});
  let done=0,out=[];
  const run=async j=>{const diff=Object.entries(a.difficulty||{}).map(([x,y])=>x+' '+y+'%').join(', ');
   const ask=async n=>{const r=await J(`Write ${n} NEW, original, academically correct ${j.s.name} multiple-choice questions for the exam "${a.examName}". Do NOT copy any question from the sample. Match the style/syllabus of this paper (topics: ${(j.s.topics||[]).join(', ')}). Difficulty mix: ${diff}. Exactly ${k} options each, one correct. Plain text/unicode math only, no LaTeX. Reply ONLY as JSON array of {"q":str,"options":[${k} str],"answer":index 0-${k-1},"difficulty":"Easy|Medium|Hard","topic":str,"explanation":"step-by-step","formula":str,"trick":str}.\nSTYLE SAMPLE:\n${S.paper.slice(0,2500)}`,{cache:false});return (Array.isArray(r)?r:[]).filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length===k&&Number.isInteger(x.answer)&&x.answer>=0&&x.answer<k).map(x=>({...x,subject:j.s.name}))};
