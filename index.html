@@ -2,7 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ExamPrep AI</title>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1d4ed8"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1d4ed8"><meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <style>
@@ -30,15 +31,17 @@ label{display:block;font-size:13px;color:var(--mu);margin:8px 0 2px}.row{display
 .mo{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}.mo>div{background:var(--card);padding:20px;border-radius:12px;max-width:420px;width:100%}
 .err{background:#fee2e2;color:#991b1b;padding:10px;border-radius:8px;margin:8px 0}.sp{width:36px;height:36px;border:4px solid var(--bd);border-top-color:var(--pr);border-radius:50%;animation:rt 1s linear infinite;margin:10px auto}@keyframes rt{to{transform:rotate(360deg)}}
 .pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bd)}pre{white-space:pre-wrap;font:inherit;margin:4px 0}
+:root[data-theme=dark]{--bg:#0b1220;--card:#162033;--tx:#e5eaf3;--mu:#94a3b8;--pr:#60a5fa;--bd:#2a3750;--wh:#1e293b}
+textarea{font:inherit;width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx)}
 </style></head><body>
 <div id="app"></div><div id="modal"></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}if(typeof usr!=='undefined'&&usr&&SK.includes(k))sched()};
 const $=s=>document.querySelector(s);
 let S={exp:{},view:'home',busy:null,err:'',paper:'',imgs:[],an:null,qs:null,ex:null,res:null,filter:'all',explain:false,hist:ld('ep_hist',[]),name:ld('ep_name','Candidate')};
-let ai=null,tick=null;
+let ai=null,tick=null,dip=null,sb=null,usr=null,syncT=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;if(S.view==='home')render()});
 const nm=x=>String(x||'').toLowerCase().trim();
 const okVis=(x,sl)=>{const v=nm(sl.visual);if(!v||v==='none')return true;if(v.includes('table'))return Array.isArray(x.table)&&x.table.length>1;return typeof x.svg==='string'&&x.svg.includes('<svg')};
 async function blueprint(an){
@@ -64,21 +67,22 @@ const DEMO=[
 function render(){
  const v=S.view,a=$('#app');let h=`<div class="top"><b>📘 ExamPrep AI</b>`;
  if(v==='exam'){const e=S.ex;h=`<div class="top"><span class="tm" id="tm">--:--:--</span><b>${esc(e.name)}</b><span>${esc(S.name)}</span><span class="row"><button class="s" onclick="${e.pa?'resumeEx()':'pauseEx()'}">${e.pa?'▶ Resume':'⏸ Pause'}</button><button class="r" onclick="askSubmit()">Submit Test</button></span>`}
- else h+=`<span class="row">${v!=='home'?'<button class="s" onclick="go(\'home\')">Home</button>':''}<button class="s" onclick="go(\'study\')">📚 Study</button><button class="s" onclick="go(\'hist\')">Performance</button></span>`;
+ else h+=`<span class="row">${v!=='home'?'<button class="s" onclick="go(\'home\')">Home</button>':''}${acctBtn()}<button class="s" onclick="theme()">🌓</button><button class="s" onclick="go(\'study\')">📚 Study</button><button class="s" onclick="go(\'hist\')">Performance</button></span>`;
  h+=`</div><div class="w">`;
  if(S.err)h+=`<div class="err">${esc(S.err)}</div>`;
+ if(S.msg){h+=`<div class="err" style="background:#dcfce7;color:#166534">${esc(S.msg)}</div>`;S.msg=''}
  if(S.busy)h+=`<div class="c" style="text-align:center"><div class="sp"></div>${esc(S.busy)}</div>`;
- else h+=({study:vStudy,lesson:vLesson,home:vHome,an:vAn,ins:vIns,exam:vExam,res:vRes,rev:vRev,hist:vHist})[v]();
+ else h+=({acct:vAcct,saved:vSaved,cards:vCards,tutor:vTutor,study:vStudy,lesson:vLesson,home:vHome,an:vAn,ins:vIns,exam:vExam,res:vRes,rev:vRev,hist:vHist})[v]();
  a.innerHTML=h+'</div>';updTimer();
 }
-function go(v){S.view=v;S.err='';render();scrollTo(0,0)}
+function go(v){S.view=v;S.err='';S.msg='';render();scrollTo(0,0)}
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 function vHome(){const H=S.hist;return `<div class="c"><h2 style="margin:0">Welcome, ${esc(S.name)} 👋</h2><p class="mu">Upload a previous question paper (PDF). AI analyses its pattern and builds a fresh mock test in the same format.</p>
 <label>Your name</label><input value="${esc(S.name)}" onchange="S.name=this.value||'Candidate';sv('ep_name',S.name)" style="max-width:260px">
 <div class="row" style="margin-top:12px"><label class="btn" style="margin:0;color:#fff">⬆ Upload Question Paper (PDF)<input type="file" accept="application/pdf" hidden onchange="upload(this.files[0])"></label>
-<button class="s" onclick="demo()">Try Demo Mode</button><button class="s" onclick="go('study')">📚 Study Library</button>${S.an&&!S.qs?'<button class="k" onclick="gen()">Generate Mock Test</button>':''}${S.qs?'<button class="k" onclick="go(\'ins\')">Start / Configure Test</button>':''}</div>
+<button class="s" onclick="demo()">Try Demo Mode</button><button class="s" onclick="go('study')">📚 Study Library</button>${dip?'<button class="k" onclick="dip.prompt()">⬇ Install app</button>':''}${S.an&&!S.qs?'<button class="k" onclick="gen()">Generate Mock Test</button>':''}${S.qs?'<button class="k" onclick="go(\'ins\')">Start / Configure Test</button>':''}</div>
 <p class="mu">Scanned PDFs are read visually by the AI. Math is shown in plain text/unicode.</p></div>
-<div class="g"><div class="c"><div class="st">${H.length}</div><div class="mu">Tests Completed</div></div><div class="c"><div class="st">${avg(H.map(x=>x.score/x.max*100)).toFixed(1)}%</div><div class="mu">Average Score</div></div><div class="c"><div class="st">${avg(H.map(x=>x.acc)).toFixed(1)}%</div><div class="mu">Average Accuracy</div></div></div>
+${syncBanner()}${stBar()}<div class="g"><div class="c"><div class="st">${H.length}</div><div class="mu">Tests Completed</div></div><div class="c"><div class="st">${avg(H.map(x=>x.score/x.max*100)).toFixed(1)}%</div><div class="mu">Average Score</div></div><div class="c"><div class="st">${avg(H.map(x=>x.acc)).toFixed(1)}%</div><div class="mu">Average Accuracy</div></div></div>
 <div class="c"><b>Previous Mock Tests</b>${H.length?H.slice().reverse().slice(0,6).map(x=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--bd);padding:6px 0"><span>${esc(x.name)}<br><span class="mu">${new Date(x.date).toLocaleString()}</span></span><b>${x.score}/${x.max}</b></div>`).join(''):'<p class="mu">No tests yet.</p>'}</div>`}
 
 const server={limits:async()=>({images:true}),json:async(p,o={})=>{const im=await Promise.all((o.images||[]).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)})));let r,d;for(let t=0;t<4;t++){try{r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p,images:im})})}catch{throw Error('No internet connection or server unreachable.')}d=await r.json().catch(()=>({}));if(![429,502,503,504].includes(r.status))break;await new Promise(x=>setTimeout(x,9000))}if(!r.ok)throw Error(d.error||'AI request failed ('+r.status+')');return d.data}};
@@ -158,12 +162,12 @@ function cleanSvg(x){try{const d=new DOMParser().parseFromString(String(x),'imag
 function figs(q){let h='';if(Array.isArray(q.table)&&q.table.length&&Array.isArray(q.table[0]))h+=`<div style="overflow-x:auto"><table style="border-collapse:collapse;margin:8px 0">${q.table.map((r,i)=>`<tr>${r.map(c=>`<${i?'td':'th'} style="border:1px solid var(--bd);padding:4px 10px">${esc(c)}</${i?'td':'th'}>`).join('')}</tr>`).join('')}</table></div>`;if(q.svg){const v=cleanSvg(q.svg);if(v)h+=`<div style="max-width:100%;overflow-x:auto;background:#fff;border-radius:8px;padding:6px;margin:8px 0">${v}</div>`}return h}
 function allTopics(){const m={},seen=new Set(),add=(s,t)=>{if(!t||seen.has(nm(t)))return;seen.add(nm(t));(m[s||'General']??=[]).push(t)};(ld('ep_topics',[])||[]).forEach(s=>(s.topics||[]).forEach(t=>add(s.name,t)));(S.qs||[]).forEach(q=>add(q.subject,q.topic));S.hist.forEach(h=>Object.keys(h.top||{}).forEach(t=>add('General',t)));return Object.entries(m)}
 function weak(){const t={};S.hist.forEach(h=>Object.entries(h.top||{}).forEach(([k,v])=>{const x=t[nm(k)]??={c:0,n:0};x.c+=v.c;x.n+=v.n}));return new Set(Object.entries(t).filter(([k,v])=>v.n&&v.c/v.n<.6).map(([k])=>k))}
-function vStudy(){const W=weak(),L=allTopics();return `<div class="c"><h3 style="margin:0">📚 Study Library</h3><p class="mu">Textbook-style lessons and chapter-wise practice for every topic in your papers. ⚠ marks your weak topics.</p><div class="row"><input id="st_c" placeholder="Type any topic, e.g. Reading Comprehension" style="max-width:340px"><button onclick="openLesson('General',$('#st_c').value.trim())">Open lesson</button></div></div>`+(L.length?L.map(([sub,ts])=>`<div class="c"><b>${esc(sub)}</b><div class="row" style="margin-top:8px">${ts.map(t=>`<button class="s" data-s="${esc(sub)}" data-t="${esc(t)}" onclick="openLesson(this.dataset.s,this.dataset.t)">${W.has(nm(t))?'⚠ ':''}${esc(t)}</button>`).join('')}</div></div>`).join(''):'<div class="c mu">Upload a paper or finish a test to fill your library, or type any topic above.</div>')}
+function vStudy(){const W=weak(),L=allTopics();return `<div class="c"><h3 style="margin:0">📚 Study Library</h3><p class="mu">Textbook-style lessons and chapter-wise practice for every topic in your papers. ⚠ marks your weak topics.</p><div class="row"><input id="st_c" placeholder="Type any topic, e.g. Reading Comprehension" style="max-width:340px"><button onclick="openLesson('General',$('#st_c').value.trim())">Open lesson</button></div><div class="row" style="margin-top:8px"><button class="s" onclick="go('saved')">⭐ Saved questions</button><button class="s" onclick="openCards()">🃏 Flashcards</button><button class="s" onclick="ask('')">💬 Ask a doubt</button></div></div>`+(L.length?L.map(([sub,ts])=>`<div class="c"><b>${esc(sub)}</b><div class="row" style="margin-top:8px">${ts.map(t=>`<button class="s" data-s="${esc(sub)}" data-t="${esc(t)}" onclick="openLesson(this.dataset.s,this.dataset.t)">${W.has(nm(t))?'⚠ ':''}${esc(t)}</button>`).join('')}</div></div>`).join(''):'<div class="c mu">Upload a paper or finish a test to fill your library, or type any topic above.</div>')}
 async function openLesson(sub,topic){if(!topic)return;const key=nm(sub+'|'+topic),c=ld('ep_les',{});S.lsn={sub,topic,d:c[key]||null};S.view='lesson';S.err='';render();if(S.lsn.d)return;
  try{S.busy='Writing your lesson…';render();const d=await J(`Write a textbook-style lesson on "${topic}" (subject: ${sub||'General'}) for a student preparing for the exam "${(S.an&&S.an.examName)||'entrance exam'}". Reply ONLY as JSON {"title":str,"overview":str,"concepts":[{"h":str,"text":str (clear explanation, 3-6 sentences)}],"formulas":[str],"examples":[{"q":str,"solution":str (step by step)}],"tips":[str],"mistakes":[str],"summary":str}. Use 4-6 concepts and 2-3 solved examples. Plain text/unicode math, no LaTeX.`);if(!d||!d.concepts)throw Error('Lesson could not be created. Please retry.');S.lsn.d=d;const c2=ld('ep_les',{});c2[key]=d;sv('ep_les',c2)}catch(e){S.err=e.message}S.busy=null;render()}
 function delLesson(){const l=S.lsn,c=ld('ep_les',{});delete c[nm(l.sub+'|'+l.topic)];sv('ep_les',c);openLesson(l.sub,l.topic)}
 function vLesson(){const l=S.lsn,d=l.d;if(!d)return `<div class="c"><button class="s" onclick="go('study')">◀ Library</button> <button onclick="openLesson(S.lsn.sub,S.lsn.topic)">Retry</button></div>`;
- return `<div class="row"><button class="s" onclick="go('study')">◀ Library</button></div><div class="c"><span class="mu">${esc(l.sub)}</span><h2 style="margin:4px 0">${esc(d.title||l.topic)}</h2><pre>${esc(d.overview)}</pre></div>${(d.concepts||[]).map((x,i)=>`<div class="c"><h3 style="margin:0 0 6px">${i+1}. ${esc(x.h)}</h3><pre>${esc(x.text)}</pre></div>`).join('')}${(d.formulas||[]).length?`<div class="c"><b>📐 Key formulas</b>${d.formulas.map(f=>`<pre style="background:var(--bg);padding:6px 10px;border-radius:8px;margin:6px 0">${esc(f)}</pre>`).join('')}</div>`:''}${(d.examples||[]).map((x,i)=>`<div class="c"><b>✏ Solved example ${i+1}</b><pre>${esc(x.q)}</pre><details><summary>Show solution</summary><pre>${esc(x.solution)}</pre></details></div>`).join('')}<div class="g"><div class="c"><b>💡 Tips and shortcuts</b>${(d.tips||[]).map(x=>`<pre>• ${esc(x)}</pre>`).join('')}</div><div class="c"><b>⚠ Common mistakes</b>${(d.mistakes||[]).map(x=>`<pre>• ${esc(x)}</pre>`).join('')}</div></div><div class="c"><b>Summary</b><pre>${esc(d.summary)}</pre><div class="row"><button class="k" onclick="practice(5)">Practice 5 questions</button><button class="s" onclick="practice(10)">Practice 10</button><button class="s" onclick="delLesson()">Rewrite lesson</button></div></div>`}
+ return `<div class="row"><button class="s" onclick="go('study')">◀ Library</button></div><div class="c"><span class="mu">${esc(l.sub)}</span><h2 style="margin:4px 0">${esc(d.title||l.topic)}</h2><pre>${esc(d.overview)}</pre></div>${(d.concepts||[]).map((x,i)=>`<div class="c"><h3 style="margin:0 0 6px">${i+1}. ${esc(x.h)}</h3><pre>${esc(x.text)}</pre></div>`).join('')}${(d.formulas||[]).length?`<div class="c"><b>📐 Key formulas</b>${d.formulas.map(f=>`<pre style="background:var(--bg);padding:6px 10px;border-radius:8px;margin:6px 0">${esc(f)}</pre>`).join('')}</div>`:''}${(d.examples||[]).map((x,i)=>`<div class="c"><b>✏ Solved example ${i+1}</b><pre>${esc(x.q)}</pre><details><summary>Show solution</summary><pre>${esc(x.solution)}</pre></details></div>`).join('')}<div class="g"><div class="c"><b>💡 Tips and shortcuts</b>${(d.tips||[]).map(x=>`<pre>• ${esc(x)}</pre>`).join('')}</div><div class="c"><b>⚠ Common mistakes</b>${(d.mistakes||[]).map(x=>`<pre>• ${esc(x)}</pre>`).join('')}</div></div><div class="c"><b>📝 My notes</b><textarea rows="4" onchange="saveNote(this.value)" placeholder="Write your own notes for this topic…">${esc(ld('ep_notes',{})[noteKey()]||'')}</textarea></div><div class="c"><b>Summary</b><pre>${esc(d.summary)}</pre><div class="row"><button class="k" onclick="practice(5)">Practice 5 questions</button><button class="s" onclick="practice(10)">Practice 10</button><button class="s" onclick="ask('Topic: '+S.lsn.topic)">💬 Ask a doubt</button><button class="s" onclick="delLesson()">Rewrite lesson</button></div></div>`}
 function beginExam(q,name,m,n,dur){S.ex={name,qs:q,ans:q.map(()=>null),vis:q.map(()=>0),mk:q.map(()=>0),tm:q.map(()=>0),cur:0,start:Date.now(),dur,m,n,ls:Date.now(),done:false,pa:0};S.ex.vis[0]=1;saveEx();S.busy=null;S.err='';go('exam');runTimer()}
 async function practice(n){const l=S.lsn,a=S.an||{},k=a.optionsPerQuestion||4;
  try{S.busy='Creating practice questions…';render();
@@ -175,6 +179,61 @@ async function explainQ(i){const q=S.ex.qs[i];if(S.exp[i]==='…')return;S.exp[i
  try{S.exp[i]=await J(`Explain this exam question like a textbook chapter for a student. Question: ${q.q}\nOptions: ${q.options.map((o,j)=>String.fromCharCode(65+j)+'. '+o).join(' | ')}\nCorrect: ${String.fromCharCode(65+q.answer)}. Reply ONLY as JSON {"concept":str (the underlying concept, 3-5 sentences),"steps":[str],"whyOthersWrong":[str],"related":str (related concepts to revise),"example":str (a similar solved example)}. Plain text/unicode math.`,{cache:false})}catch(e){S.exp[i]={err:e.message}}render()}
 function expHtml(x){if(x==='…')return '<p class="mu">Writing explanation…</p>';if(x.err)return `<div class="err">${esc(x.err)}</div>`;return `<div style="border-left:4px solid var(--pr);padding-left:12px;margin-top:8px"><b>📖 Concept</b><pre>${esc(x.concept)}</pre><b>Steps</b>${(x.steps||[]).map((s,i)=>`<pre>${i+1}. ${esc(s)}</pre>`).join('')}<b>Why the other options are wrong</b>${(x.whyOthersWrong||[]).map(s=>`<pre>• ${esc(s)}</pre>`).join('')}<b>Revise</b><pre>${esc(x.related)}</pre><b>Similar example</b><pre>${esc(x.example)}</pre></div>`}
 function weakCard(){const r=S.res,sub={};S.ex.qs.forEach(q=>sub[q.topic]=q.subject);const w=Object.entries(r.top||{}).filter(([k,v])=>v.n&&v.c/v.n<.6).map(([k])=>k);if(!w.length)return'';return `<div class="c"><b>📚 Revise your weak topics</b><div class="row" style="margin-top:8px">${w.map(t=>`<button class="s" data-s="${esc(sub[t]||'General')}" data-t="${esc(t)}" onclick="openLesson(this.dataset.s,this.dataset.t)">${esc(t)}</button>`).join('')}</div></div>`}
+const bmL=()=>ld('ep_bm',[]);
+function isBm(q){return bmL().some(x=>x.q===q.q)}
+function bm(i){const q=S.ex.qs[i],L=bmL(),k=L.findIndex(x=>x.q===q.q);if(k>=0)L.splice(k,1);else L.unshift({q:q.q,options:q.options,answer:q.answer,subject:q.subject,topic:q.topic,difficulty:q.difficulty,explanation:q.explanation,formula:q.formula,trick:q.trick,table:q.table,svg:q.svg});sv('ep_bm',L.slice(0,200));render()}
+function unsave(i){const L=bmL();L.splice(i,1);sv('ep_bm',L);render()}
+function practiceSaved(){const q=shuf(bmL()).slice(0,20).map(x=>({...x})),a=S.an||{};beginExam(q,'Saved questions',a.marksPerQuestion||1,a.negativeMarks??.25,q.length*90)}
+function vSaved(){const L=bmL();return `<div class="row"><button class="s" onclick="go('study')">◀ Study</button>${L.length?`<button class="k" onclick="practiceSaved()">Practice saved (${Math.min(L.length,20)})</button>`:''}</div>`+(L.length?L.map((q,i)=>`<div class="c"><span class="pill">${esc(q.subject||'')} · ${esc(q.topic||'')}</span><pre style="margin:8px 0">${esc(q.q)}</pre>${figs(q)}${q.options.map((o,j)=>`<div class="opt ${j===q.answer?'good':''}" style="margin:4px 0;padding:8px 12px;border-radius:8px">${String.fromCharCode(65+j)}. ${esc(o)}</div>`).join('')}<pre><b>Why:</b> ${esc(q.explanation)}</pre><button class="s" onclick="unsave(${i})">Remove</button></div>`).join(''):'<div class="c mu">No saved questions yet. Tap ☆ Save on any question in a test review.</div>')}
+const noteKey=()=>nm(S.lsn.sub+'|'+S.lsn.topic);
+function saveNote(v){const n=ld('ep_notes',{});n[noteKey()]=v;sv('ep_notes',n)}
+function deck(){const c=ld('ep_les',{}),d=[];Object.values(c).forEach(l=>{(l.concepts||[]).forEach(x=>d.push({f:(l.title||'')+': '+x.h,b:x.text}));if((l.formulas||[]).length)d.push({f:'Formulas - '+(l.title||''),b:l.formulas.join('\n')})});return d}
+function openCards(){S.fc={d:shuf(deck()),i:0,f:0};go('cards')}
+function vCards(){const c=S.fc,back=`<div class="row"><button class="s" onclick="go('study')">◀ Study</button>`;if(!c.d.length)return back+`</div><div class="c mu">No cards yet. Open a few lessons first; their concepts and formulas become flashcards.</div>`;const x=c.d[c.i];return back+`<span class="mu">Card ${c.i+1} / ${c.d.length}</span></div><div class="c" style="min-height:180px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center" onclick="S.fc.f^=1;render()"><pre style="font-size:${c.f?15:19}px">${esc(c.f?x.b:x.f)}</pre></div><p class="mu" style="text-align:center">${c.f?'Answer side':'Tap the card to flip'}</p><div class="row" style="justify-content:center"><button class="s" onclick="S.fc.i=(S.fc.i-1+S.fc.d.length)%S.fc.d.length;S.fc.f=0;render()">◀ Prev</button><button onclick="S.fc.i=(S.fc.i+1)%S.fc.d.length;S.fc.f=0;render()">Next ▶</button></div>`}
+function ask(ctx){S.ctx=ctx||'';S.chat=S.chat||[];go('tutor')}
+function vTutor(){const h=S.chat||[];return `<div class="row"><button class="s" onclick="go('study')">◀ Study</button></div><div class="c"><b>💬 Ask a doubt</b>${S.ctx?`<p class="mu">Context: ${esc(S.ctx.slice(0,160))}</p>`:''}<div style="margin:10px 0">${h.map(m=>`<div style="margin:8px 0;padding:8px 12px;border-radius:10px;border:1px solid var(--bd);background:${m.r==='u'?'var(--bg)':'var(--card)'}"><b>${m.r==='u'?'You':'Tutor'}</b><pre>${esc(m.t)}</pre></div>`).join('')||'<p class="mu">Ask anything about a topic or a question you got wrong.</p>'}</div><div class="row"><input id="tq" placeholder="Type your doubt…" style="flex:1;min-width:200px"><button onclick="sendQ()">Send</button></div></div>`}
+async function sendQ(){const v=$('#tq').value.trim();if(!v)return;S.chat.push({r:'u',t:v});S.busy='Tutor is thinking…';render();
+ try{const r=await J(`You are a patient exam tutor. Context: ${S.ctx||'none'}\nConversation:\n${S.chat.slice(-8).map(m=>(m.r==='u'?'Student: ':'Tutor: ')+m.t).join('\n')}\nAnswer the student's last message clearly and briefly, with steps. Plain text/unicode math. Reply ONLY as JSON {"answer":str}.`,{cache:false});S.chat.push({r:'t',t:r.answer||'Sorry, please try again.'})}catch(e){S.err=e.message}S.busy=null;render()}
+const dstr=o=>new Date(Date.now()-o*864e5).toISOString().slice(0,10);
+function updStreak(n){const s=ld('ep_st',{d:'',n:0,t:0}),td=dstr(0);if(s.d!==td){s.n=s.d===dstr(1)?s.n+1:1;s.t=0;s.d=td}s.t+=n;sv('ep_st',s)}
+function stBar(){const s=ld('ep_st',{d:'',n:0,t:0}),td=dstr(0),t=s.d===td?s.t:0,live=s.d===td||s.d===dstr(1);return `<div class="c"><b>🔥 ${live?s.n:0}-day streak</b> <span class="mu">· Daily goal: ${Math.min(t,20)}/20 questions</span><div class="bar" style="margin-top:6px"><div style="width:${Math.min(100,t/20*100)}%;background:var(--ok)"></div></div></div>`}
+function theme(){const d=document.documentElement,dark=getComputedStyle(d).getPropertyValue('--bg').trim()==='#0b1220';d.dataset.theme=dark?'light':'dark';sv('ep_th',d.dataset.theme)}
+{const th=ld('ep_th',null);if(th)document.documentElement.dataset.theme=th}
+const SK=['ep_hist','ep_name','ep_bm','ep_notes','ep_les','ep_topics','ep_st','ep_th'];
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const uniq=(a,f)=>{const s=new Set();return a.filter(x=>{const k=f(x);if(s.has(k))return false;s.add(k);return true})};
+const collect=()=>Object.fromEntries(SK.map(k=>[k,ld(k,null)]));
+const sched=()=>{clearTimeout(syncT);syncT=setTimeout(()=>push().catch(()=>{}),3000)};
+async function push(){if(!sb||!usr)return;const r=await sb.from('user_data').upsert({user_id:usr.id,data:collect(),updated_at:new Date().toISOString()});if(r.error)throw r.error;S.last=new Date().toLocaleTimeString()}
+function merge(c){
+ put('ep_hist',uniq([...ld('ep_hist',[]),...(c.ep_hist||[])],h=>h.id).sort((a,b)=>a.id-b.id));
+ put('ep_bm',uniq([...ld('ep_bm',[]),...(c.ep_bm||[])],q=>q.q).slice(0,200));
+ put('ep_notes',{...(c.ep_notes||{}),...ld('ep_notes',{})});
+ put('ep_les',{...(c.ep_les||{}),...ld('ep_les',{})});
+ const lt=ld('ep_topics',null),ct=c.ep_topics;if(lt||ct)put('ep_topics',(lt||[]).length>=(ct||[]).length?lt:ct);
+ const ls=ld('ep_st',null),cs=c.ep_st;if(ls||cs){const a=ls||{d:'',n:0,t:0},b=cs||{d:'',n:0,t:0};put('ep_st',a.d>b.d||(a.d===b.d&&a.t>=b.t)?a:b)}
+ const ln=ld('ep_name',null);if((!ln||ln==='Candidate')&&c.ep_name)put('ep_name',c.ep_name);
+ if(!ld('ep_th',null)&&c.ep_th)put('ep_th',c.ep_th);
+}
+async function pull(){const r=await sb.from('user_data').select('data').eq('user_id',usr.id).maybeSingle();if(r.error)throw r.error;merge((r.data&&r.data.data)||{});S.hist=ld('ep_hist',[]);S.name=ld('ep_name','Candidate');const th=ld('ep_th',null);if(th)document.documentElement.dataset.theme=th;await push()}
+async function initSB(){try{const c=await(await fetch('/api/config')).json();if(c.url&&c.key&&window.supabase){sb=supabase.createClient(c.url,c.key);sb.auth.onAuthStateChange((ev,ses)=>{usr=ses?ses.user:null;if(ev==='PASSWORD_RECOVERY'){S.rec=1;S.view='acct';render()}});const g=await sb.auth.getSession();if(g.data.session){usr=g.data.session.user;await pull()}}}catch(e){}render()}
+async function authGo(mode){const e=$('#au_e').value.trim(),p=$('#au_p').value;if(!e||p.length<6){S.err='Enter an email and a password of at least 6 characters.';return render()}
+ try{S.busy=mode==='up'?'Creating account…':'Signing in…';render();
+  const r=mode==='up'?await sb.auth.signUp({email:e,password:p}):await sb.auth.signInWithPassword({email:e,password:p});
+  if(r.error)throw r.error;
+  if(!r.data.session){S.busy=null;S.msg='Account created. Check your email to confirm it, then sign in.';return render()}
+  usr=r.data.user;await pull();S.msg='Signed in. Your data is synced.';S.view='home'}catch(x){S.err=x.message||'Sign-in failed.'}S.busy=null;render()}
+async function signOut(){await sb.auth.signOut();usr=null;S.msg='Signed out.';render()}
+async function syncNow(){try{S.busy='Syncing…';render();await pull();S.msg='Synced.'}catch(e){S.err='Sync failed: '+(e.message||'')}S.busy=null;render()}
+async function resetPw(){const e=$('#au_e').value.trim();if(!e){S.err='Enter your email first.';return render()}const r=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin});if(r.error)S.err=r.error.message;else S.msg='Password reset email sent. Open the link in it.';render()}
+async function newPw(){const p=$('#au_n').value;if(p.length<6){S.err='Use at least 6 characters.';return render()}const r=await sb.auth.updateUser({password:p});if(r.error)S.err=r.error.message;else{S.rec=0;S.msg='Password updated.';S.view='home'}render()}
+function acctBtn(){return `<button class="s" onclick="go('acct')">${usr?'👤 '+esc((usr.email||'').split('@')[0].slice(0,10)):'👤 Sign in'}</button>`}
+function syncBanner(){return sb&&!usr?`<div class="c">☁ <b>Sign in to sync</b> your progress, notes and lessons across devices. <button onclick="go('acct')">Sign in / Sign up</button></div>`:''}
+function vAcct(){const back=`<div class="row"><button class="s" onclick="go('home')">◀ Home</button></div>`;
+ if(!sb)return back+`<div class="c"><b>Sync is not set up yet</b><p class="mu">The app owner must add SUPABASE_URL and SUPABASE_ANON_KEY in Vercel. Until then your data stays on this device.</p></div>`;
+ if(S.rec)return back+`<div class="c"><b>Set a new password</b><label>New password</label><input id="au_n" type="password" autocomplete="new-password"><p><button class="k" onclick="newPw()">Save password</button></p></div>`;
+ if(usr)return back+`<div class="c"><b>👤 ${esc(usr.email)}</b><p class="mu">Your history, saved questions, notes, lessons and streak sync automatically across devices.${S.last?' Last synced: '+esc(S.last):''}</p><div class="row"><button class="k" onclick="syncNow()">Sync now</button><button class="s" onclick="signOut()">Sign out</button></div></div>`;
+ return back+`<div class="c"><b>Sign in or create an account</b><label>Email</label><input id="au_e" type="email" autocomplete="email"><label>Password (min 6 characters)</label><input id="au_p" type="password" autocomplete="current-password"><div class="row" style="margin-top:12px"><button onclick="authGo('in')">Sign in</button><button class="s" onclick="authGo('up')">Create account</button><button class="s" onclick="resetPw()">Forgot password</button></div><p class="mu">Data already on this device is kept and merged into your account.</p></div>`}
 const saveEx=()=>sv('ep_exam',S.ex);
 const stat=(e,i)=>!e.vis[i]?0:e.mk[i]&&e.ans[i]!==null?4:e.mk[i]?3:e.ans[i]!==null?2:1;
 const rem=()=>Math.max(0,Math.ceil(S.ex.dur-((S.ex.pa||Date.now())-S.ex.start)/1000));
@@ -207,7 +266,7 @@ function submit(auto){
   s.max+=e.m;s.t++;d.t++;t.n++;
   if(a===null)U++;else if(a===q.answer){sc+=e.m;C++;s.score+=e.m;s.c++;d.c++;t.c++}else{sc-=e.n;W++;s.score-=e.n}});
  const r={id:Date.now(),date:Date.now(),name:e.name,score:+sc.toFixed(2),max:e.qs.length*e.m,C,W,U,att:C+W,tot:e.qs.length,acc:C+W?+(C/(C+W)*100).toFixed(1):0,used,left:e.dur-used,mk:cnt().mk,sub,dif,top,avgT:+(used/e.qs.length).toFixed(1),auto};
- S.res=r;S.hist.push({...r});sv('ep_hist',S.hist);try{localStorage.removeItem('ep_exam')}catch{}
+ S.res=r;updStreak(r.att);S.hist.push({...r});sv('ep_hist',S.hist);try{localStorage.removeItem('ep_exam')}catch{}
  S.explain=false;S.exp={};S.view='res';render();
 }
 const bar=(l,v,m,c)=>`<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span>${esc(l)}</span><b>${v}${m!=null?' / '+m:''}</b></div><div class="bar"><div style="width:${Math.max(0,Math.min(100,m?v/m*100:v))}%;${c?'background:'+c:''}"></div></div></div>`;
@@ -222,7 +281,7 @@ function vRev(){const e=S.ex,f=S.filter,L=['all','correct','wrong','unatt','mark
  if(f!=='all'&&f!==k&&!(f==='mark'&&e.mk[i]))return'';
  return `<div class="c"><b>Q${i+1}.</b> <span class="pill">${esc(q.subject)} · ${esc(q.difficulty||'')}</span> <span class="pill" style="background:${k==='correct'?'var(--ok);color:#fff':k==='wrong'?'var(--no);color:#fff':'var(--bd)'}">${k==='correct'?'Correct':k==='wrong'?'Incorrect':'Unattempted'}</span><pre style="margin:8px 0">${esc(q.q)}</pre>${figs(q)}
  ${q.options.map((o,j)=>`<div class="opt ${j===q.answer?'good':j===a?'bad':''}" style="margin:4px 0;padding:8px 12px;border-radius:8px">${String.fromCharCode(65+j)}. ${esc(o)}${j===q.answer?' ✔ correct':''}${j===a&&j!==q.answer?' ✘ your answer':''}${j===a&&j===q.answer?' (your answer)':''}</div>`).join('')}
- <p><b>Explanation:</b><pre>${esc(q.explanation)}</pre></p><p><b>Formula / concept:</b> ${esc(q.formula||'—')}</p>${q.trick?`<p><b>Shortcut:</b> ${esc(q.trick)}</p>`:''}<button class="s" onclick="explainQ(${i})">📖 Textbook explanation</button>${S.exp[i]?expHtml(S.exp[i]):''}</div>`}).join('')}
+ <p><b>Explanation:</b><pre>${esc(q.explanation)}</pre></p><p><b>Formula / concept:</b> ${esc(q.formula||'—')}</p>${q.trick?`<p><b>Shortcut:</b> ${esc(q.trick)}</p>`:''}<button class="s" onclick="explainQ(${i})">📖 Textbook explanation</button><button class="s" onclick="bm(${i})">${isBm(q)?'★ Saved':'☆ Save'}</button><button class="s" onclick="ask(S.ex.qs[${i}].q)">💬 Ask a doubt</button>${S.exp[i]?expHtml(S.exp[i]):''}</div>`}).join('')}
 function vHist(){const H=S.hist;if(!H.length)return '<div class="c">No completed tests yet.</div>';
  const sub={},top={};H.forEach(h=>{Object.entries(h.sub).forEach(([k,v])=>{(sub[k]??=[]).push(v.max?v.score/v.max*100:0)});Object.entries(h.top||{}).forEach(([k,v])=>{const t=top[k]??={c:0,n:0};t.c+=v.c;t.n+=v.n})});
  const tp=Object.entries(top).map(([k,v])=>[k,v.c/v.n*100]).sort((a,b)=>a[1]-b[1]);
@@ -235,4 +294,5 @@ if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWork
 (function init(){const e=ld('ep_exam',null);
  if(e&&!e.done){S.ex=e;S.an={examName:e.name};if(rem()<=0){render();submit(true);return}S.view='exam';e.ls=Date.now();runTimer()}
  render()})();
+initSB();
 </script></body></html>
