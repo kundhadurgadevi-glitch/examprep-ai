@@ -37,7 +37,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const $=s=>document.querySelector(s);
-let S={view:'home',busy:null,err:'',paper:'',imgs:[],an:null,qs:null,ex:null,res:null,filter:'all',explain:false,hist:ld('ep_hist',[]),name:ld('ep_name','Candidate')};
+let S={exp:{},view:'home',busy:null,err:'',paper:'',imgs:[],an:null,qs:null,ex:null,res:null,filter:'all',explain:false,hist:ld('ep_hist',[]),name:ld('ep_name','Candidate')};
 let ai=null,tick=null;
 const nm=x=>String(x||'').toLowerCase().trim();
 const okVis=(x,sl)=>{const v=nm(sl.visual);if(!v||v==='none')return true;if(v.includes('table'))return Array.isArray(x.table)&&x.table.length>1;return typeof x.svg==='string'&&x.svg.includes('<svg')};
@@ -63,12 +63,12 @@ const DEMO=[
 
 function render(){
  const v=S.view,a=$('#app');let h=`<div class="top"><b>📘 ExamPrep AI</b>`;
- if(v==='exam'){const e=S.ex;h=`<div class="top"><span class="tm" id="tm">--:--:--</span><b>${esc(e.name)}</b><span>${esc(S.name)}</span><button class="r" onclick="askSubmit()">Submit Test</button>`}
- else h+=`<span class="row">${v!=='home'?'<button class="s" onclick="go(\'home\')">Home</button>':''}<button class="s" onclick="go(\'hist\')">Performance</button></span>`;
+ if(v==='exam'){const e=S.ex;h=`<div class="top"><span class="tm" id="tm">--:--:--</span><b>${esc(e.name)}</b><span>${esc(S.name)}</span><span class="row"><button class="s" onclick="${e.pa?'resumeEx()':'pauseEx()'}">${e.pa?'▶ Resume':'⏸ Pause'}</button><button class="r" onclick="askSubmit()">Submit Test</button></span>`}
+ else h+=`<span class="row">${v!=='home'?'<button class="s" onclick="go(\'home\')">Home</button>':''}<button class="s" onclick="go(\'study\')">📚 Study</button><button class="s" onclick="go(\'hist\')">Performance</button></span>`;
  h+=`</div><div class="w">`;
  if(S.err)h+=`<div class="err">${esc(S.err)}</div>`;
  if(S.busy)h+=`<div class="c" style="text-align:center"><div class="sp"></div>${esc(S.busy)}</div>`;
- else h+=({home:vHome,an:vAn,ins:vIns,exam:vExam,res:vRes,rev:vRev,hist:vHist})[v]();
+ else h+=({study:vStudy,lesson:vLesson,home:vHome,an:vAn,ins:vIns,exam:vExam,res:vRes,rev:vRev,hist:vHist})[v]();
  a.innerHTML=h+'</div>';updTimer();
 }
 function go(v){S.view=v;S.err='';render();scrollTo(0,0)}
@@ -76,7 +76,7 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 function vHome(){const H=S.hist;return `<div class="c"><h2 style="margin:0">Welcome, ${esc(S.name)} 👋</h2><p class="mu">Upload a previous question paper (PDF). AI analyses its pattern and builds a fresh mock test in the same format.</p>
 <label>Your name</label><input value="${esc(S.name)}" onchange="S.name=this.value||'Candidate';sv('ep_name',S.name)" style="max-width:260px">
 <div class="row" style="margin-top:12px"><label class="btn" style="margin:0;color:#fff">⬆ Upload Question Paper (PDF)<input type="file" accept="application/pdf" hidden onchange="upload(this.files[0])"></label>
-<button class="s" onclick="demo()">Try Demo Mode</button>${S.an&&!S.qs?'<button class="k" onclick="gen()">Generate Mock Test</button>':''}${S.qs?'<button class="k" onclick="go(\'ins\')">Start / Configure Test</button>':''}</div>
+<button class="s" onclick="demo()">Try Demo Mode</button><button class="s" onclick="go('study')">📚 Study Library</button>${S.an&&!S.qs?'<button class="k" onclick="gen()">Generate Mock Test</button>':''}${S.qs?'<button class="k" onclick="go(\'ins\')">Start / Configure Test</button>':''}</div>
 <p class="mu">Scanned PDFs are read visually by the AI. Math is shown in plain text/unicode.</p></div>
 <div class="g"><div class="c"><div class="st">${H.length}</div><div class="mu">Tests Completed</div></div><div class="c"><div class="st">${avg(H.map(x=>x.score/x.max*100)).toFixed(1)}%</div><div class="mu">Average Score</div></div><div class="c"><div class="st">${avg(H.map(x=>x.acc)).toFixed(1)}%</div><div class="mu">Average Accuracy</div></div></div>
 <div class="c"><b>Previous Mock Tests</b>${H.length?H.slice().reverse().slice(0,6).map(x=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--bd);padding:6px 0"><span>${esc(x.name)}<br><span class="mu">${new Date(x.date).toLocaleString()}</span></span><b>${x.score}/${x.max}</b></div>`).join(''):'<p class="mu">No tests yet.</p>'}</div>`}
@@ -103,7 +103,7 @@ async function upload(f){
   const sch='{"examName":str,"totalQuestions":int,"subjects":[{"name":str,"count":int,"topics":[str],"visuals":str (describe the tables, graphs, charts, diagrams or figures used by this subject and roughly what % of its questions have them; "none" if none)}],"optionsPerQuestion":int,"questionType":str,"marksPerQuestion":number,"negativeMarks":number (positive number, 0 if none),"totalMarks":number,"durationMinutes":int,"difficulty":{"Easy":int,"Medium":int,"Hard":int} (percent),"pattern":str}';
   const an=await J(`Analyse this exam question paper and extract ACTUAL values only (estimate difficulty). Reply as JSON: ${sch}.\n\nAlso look at the attached page images for tables, graphs and diagrams.\n\nPAPER TEXT:\n${S.paper.slice(0,20000)||'(see attached page images)'}`,S.imgs.length?{images:S.imgs}:{});
   if(!an||!an.subjects||!an.totalQuestions)throw Error('Could not extract a valid paper pattern from this PDF.');
-  S.an=an;S.qs=null;S.bp=await blueprint(an);S.view='an';
+  S.an=an;sv('ep_topics',an.subjects.map(x=>({name:x.name,topics:x.topics||[]})));S.qs=null;S.bp=await blueprint(an);S.view='an';
  }catch(e){S.err=e.message||'PDF could not be read.'}
  S.busy=null;render();
 }
@@ -156,19 +156,41 @@ function start(){
  S.ex.vis[0]=1;saveEx();S.err='';go('exam');runTimer()}
 function cleanSvg(x){try{const d=new DOMParser().parseFromString(String(x),'image/svg+xml'),r=d.documentElement;if(!r||r.nodeName!=='svg'||d.querySelector('parsererror'))return'';r.querySelectorAll('script,foreignObject,image,use,iframe,a,style').forEach(e=>e.remove());[r,...r.querySelectorAll('*')].forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/javascript:/i.test(a.value)||/^(href|xlink:href)$/i.test(a.name))e.removeAttribute(a.name)}));r.setAttribute('style','max-width:100%;height:auto;color:#111');return new XMLSerializer().serializeToString(r)}catch{return''}}
 function figs(q){let h='';if(Array.isArray(q.table)&&q.table.length&&Array.isArray(q.table[0]))h+=`<div style="overflow-x:auto"><table style="border-collapse:collapse;margin:8px 0">${q.table.map((r,i)=>`<tr>${r.map(c=>`<${i?'td':'th'} style="border:1px solid var(--bd);padding:4px 10px">${esc(c)}</${i?'td':'th'}>`).join('')}</tr>`).join('')}</table></div>`;if(q.svg){const v=cleanSvg(q.svg);if(v)h+=`<div style="max-width:100%;overflow-x:auto;background:#fff;border-radius:8px;padding:6px;margin:8px 0">${v}</div>`}return h}
+function allTopics(){const m={},seen=new Set(),add=(s,t)=>{if(!t||seen.has(nm(t)))return;seen.add(nm(t));(m[s||'General']??=[]).push(t)};(ld('ep_topics',[])||[]).forEach(s=>(s.topics||[]).forEach(t=>add(s.name,t)));(S.qs||[]).forEach(q=>add(q.subject,q.topic));S.hist.forEach(h=>Object.keys(h.top||{}).forEach(t=>add('General',t)));return Object.entries(m)}
+function weak(){const t={};S.hist.forEach(h=>Object.entries(h.top||{}).forEach(([k,v])=>{const x=t[nm(k)]??={c:0,n:0};x.c+=v.c;x.n+=v.n}));return new Set(Object.entries(t).filter(([k,v])=>v.n&&v.c/v.n<.6).map(([k])=>k))}
+function vStudy(){const W=weak(),L=allTopics();return `<div class="c"><h3 style="margin:0">📚 Study Library</h3><p class="mu">Textbook-style lessons and chapter-wise practice for every topic in your papers. ⚠ marks your weak topics.</p><div class="row"><input id="st_c" placeholder="Type any topic, e.g. Reading Comprehension" style="max-width:340px"><button onclick="openLesson('General',$('#st_c').value.trim())">Open lesson</button></div></div>`+(L.length?L.map(([sub,ts])=>`<div class="c"><b>${esc(sub)}</b><div class="row" style="margin-top:8px">${ts.map(t=>`<button class="s" data-s="${esc(sub)}" data-t="${esc(t)}" onclick="openLesson(this.dataset.s,this.dataset.t)">${W.has(nm(t))?'⚠ ':''}${esc(t)}</button>`).join('')}</div></div>`).join(''):'<div class="c mu">Upload a paper or finish a test to fill your library, or type any topic above.</div>')}
+async function openLesson(sub,topic){if(!topic)return;const key=nm(sub+'|'+topic),c=ld('ep_les',{});S.lsn={sub,topic,d:c[key]||null};S.view='lesson';S.err='';render();if(S.lsn.d)return;
+ try{S.busy='Writing your lesson…';render();const d=await J(`Write a textbook-style lesson on "${topic}" (subject: ${sub||'General'}) for a student preparing for the exam "${(S.an&&S.an.examName)||'entrance exam'}". Reply ONLY as JSON {"title":str,"overview":str,"concepts":[{"h":str,"text":str (clear explanation, 3-6 sentences)}],"formulas":[str],"examples":[{"q":str,"solution":str (step by step)}],"tips":[str],"mistakes":[str],"summary":str}. Use 4-6 concepts and 2-3 solved examples. Plain text/unicode math, no LaTeX.`);if(!d||!d.concepts)throw Error('Lesson could not be created. Please retry.');S.lsn.d=d;const c2=ld('ep_les',{});c2[key]=d;sv('ep_les',c2)}catch(e){S.err=e.message}S.busy=null;render()}
+function delLesson(){const l=S.lsn,c=ld('ep_les',{});delete c[nm(l.sub+'|'+l.topic)];sv('ep_les',c);openLesson(l.sub,l.topic)}
+function vLesson(){const l=S.lsn,d=l.d;if(!d)return `<div class="c"><button class="s" onclick="go('study')">◀ Library</button> <button onclick="openLesson(S.lsn.sub,S.lsn.topic)">Retry</button></div>`;
+ return `<div class="row"><button class="s" onclick="go('study')">◀ Library</button></div><div class="c"><span class="mu">${esc(l.sub)}</span><h2 style="margin:4px 0">${esc(d.title||l.topic)}</h2><pre>${esc(d.overview)}</pre></div>${(d.concepts||[]).map((x,i)=>`<div class="c"><h3 style="margin:0 0 6px">${i+1}. ${esc(x.h)}</h3><pre>${esc(x.text)}</pre></div>`).join('')}${(d.formulas||[]).length?`<div class="c"><b>📐 Key formulas</b>${d.formulas.map(f=>`<pre style="background:var(--bg);padding:6px 10px;border-radius:8px;margin:6px 0">${esc(f)}</pre>`).join('')}</div>`:''}${(d.examples||[]).map((x,i)=>`<div class="c"><b>✏ Solved example ${i+1}</b><pre>${esc(x.q)}</pre><details><summary>Show solution</summary><pre>${esc(x.solution)}</pre></details></div>`).join('')}<div class="g"><div class="c"><b>💡 Tips and shortcuts</b>${(d.tips||[]).map(x=>`<pre>• ${esc(x)}</pre>`).join('')}</div><div class="c"><b>⚠ Common mistakes</b>${(d.mistakes||[]).map(x=>`<pre>• ${esc(x)}</pre>`).join('')}</div></div><div class="c"><b>Summary</b><pre>${esc(d.summary)}</pre><div class="row"><button class="k" onclick="practice(5)">Practice 5 questions</button><button class="s" onclick="practice(10)">Practice 10</button><button class="s" onclick="delLesson()">Rewrite lesson</button></div></div>`}
+function beginExam(q,name,m,n,dur){S.ex={name,qs:q,ans:q.map(()=>null),vis:q.map(()=>0),mk:q.map(()=>0),tm:q.map(()=>0),cur:0,start:Date.now(),dur,m,n,ls:Date.now(),done:false,pa:0};S.ex.vis[0]=1;saveEx();S.busy=null;S.err='';go('exam');runTimer()}
+async function practice(n){const l=S.lsn,a=S.an||{},k=a.optionsPerQuestion||4;
+ try{S.busy='Creating practice questions…';render();
+  const r=await J(`Write ${n} NEW multiple-choice practice questions on "${l.topic}" (${l.sub||'General'}) for the exam "${a.examName||'entrance exam'}", mixed difficulty. Exactly ${k} options each, one correct. Plain text/unicode math, no LaTeX. Reply ONLY as JSON array of {"q":str,"options":[${k} str],"answer":index 0-${k-1},"difficulty":"Easy|Medium|Hard","explanation":str,"formula":str,"trick":str,"table":[[str]] (optional),"svg":str (optional, only if a graph or diagram is needed)}.`,{cache:false});
+  const q=(Array.isArray(r)?r:[]).filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length===k&&Number.isInteger(x.answer)&&x.answer>=0&&x.answer<k).map(x=>({...x,subject:l.sub||'General',topic:l.topic}));
+  if(q.length<Math.ceil(n/2))throw Error('Not enough valid questions came back. Please retry.');
+  beginExam(q,'Practice: '+l.topic,a.marksPerQuestion||1,a.negativeMarks??.25,Math.ceil(q.length*90))}catch(e){S.err=e.message;S.busy=null;render()}}
+async function explainQ(i){const q=S.ex.qs[i];if(S.exp[i]==='…')return;S.exp[i]='…';render();
+ try{S.exp[i]=await J(`Explain this exam question like a textbook chapter for a student. Question: ${q.q}\nOptions: ${q.options.map((o,j)=>String.fromCharCode(65+j)+'. '+o).join(' | ')}\nCorrect: ${String.fromCharCode(65+q.answer)}. Reply ONLY as JSON {"concept":str (the underlying concept, 3-5 sentences),"steps":[str],"whyOthersWrong":[str],"related":str (related concepts to revise),"example":str (a similar solved example)}. Plain text/unicode math.`,{cache:false})}catch(e){S.exp[i]={err:e.message}}render()}
+function expHtml(x){if(x==='…')return '<p class="mu">Writing explanation…</p>';if(x.err)return `<div class="err">${esc(x.err)}</div>`;return `<div style="border-left:4px solid var(--pr);padding-left:12px;margin-top:8px"><b>📖 Concept</b><pre>${esc(x.concept)}</pre><b>Steps</b>${(x.steps||[]).map((s,i)=>`<pre>${i+1}. ${esc(s)}</pre>`).join('')}<b>Why the other options are wrong</b>${(x.whyOthersWrong||[]).map(s=>`<pre>• ${esc(s)}</pre>`).join('')}<b>Revise</b><pre>${esc(x.related)}</pre><b>Similar example</b><pre>${esc(x.example)}</pre></div>`}
+function weakCard(){const r=S.res,sub={};S.ex.qs.forEach(q=>sub[q.topic]=q.subject);const w=Object.entries(r.top||{}).filter(([k,v])=>v.n&&v.c/v.n<.6).map(([k])=>k);if(!w.length)return'';return `<div class="c"><b>📚 Revise your weak topics</b><div class="row" style="margin-top:8px">${w.map(t=>`<button class="s" data-s="${esc(sub[t]||'General')}" data-t="${esc(t)}" onclick="openLesson(this.dataset.s,this.dataset.t)">${esc(t)}</button>`).join('')}</div></div>`}
 const saveEx=()=>sv('ep_exam',S.ex);
 const stat=(e,i)=>!e.vis[i]?0:e.mk[i]&&e.ans[i]!==null?4:e.mk[i]?3:e.ans[i]!==null?2:1;
-const rem=()=>Math.max(0,Math.ceil(S.ex.dur-(Date.now()-S.ex.start)/1000));
+const rem=()=>Math.max(0,Math.ceil(S.ex.dur-((S.ex.pa||Date.now())-S.ex.start)/1000));
 const hms=s=>[s/3600|0,(s%3600)/60|0,s%60].map(x=>String(x).padStart(2,'0')).join(':');
 function updTimer(){const t=$('#tm');if(!t||!S.ex)return;const r=rem();t.textContent=hms(r);t.className='tm'+(r<300?' w5':r<600?' w10':'')}
-function runTimer(){clearInterval(tick);tick=setInterval(()=>{if(S.view!=='exam')return clearInterval(tick);updTimer();if(rem()<=0)submit(true)},1000)}
+function runTimer(){clearInterval(tick);tick=setInterval(()=>{if(S.view!=='exam')return clearInterval(tick);updTimer();if(!S.ex.pa&&rem()<=0)submit(true)},1000)}
 function lap(){const e=S.ex,n=Date.now();e.tm[e.cur]+=(n-e.ls)/1000;e.ls=n}
 function jump(i){const e=S.ex;if(i<0||i>=e.qs.length)return;lap();e.cur=i;e.vis[i]=1;saveEx();render()}
 function pick(o){const e=S.ex;e.ans[e.cur]=o;saveEx();render()}
 function clr(){const e=S.ex;e.ans[e.cur]=null;saveEx();render()}
 function sn(){jump(S.ex.cur+1<S.ex.qs.length?S.ex.cur+1:S.ex.cur)}
 function mr(){S.ex.mk[S.ex.cur]=1;sn();if(S.ex.cur===S.ex.qs.length-1)render()}
+function pauseEx(){const e=S.ex;if(e.pa)return;lap();e.pa=Date.now();saveEx();render()}
+function resumeEx(){const e=S.ex;if(!e.pa)return;e.start+=Date.now()-e.pa;e.pa=0;e.ls=Date.now();saveEx();render()}
 function vExam(){const e=S.ex,i=e.cur,q=e.qs[i];
+ if(e.pa)return `<div class="c" style="text-align:center;padding:40px 16px"><h2 style="margin-top:0">⏸ Exam paused</h2><p class="mu">The timer is stopped at <b>${hms(rem())}</b>. Questions are hidden while paused. Your answers are saved, even if you close this page.</p><button class="k" onclick="resumeEx()">▶ Resume Exam</button></div>`;
  return `<div class="ex"><div class="c" style="margin:0"><div class="row" style="justify-content:space-between"><b>Q${i+1}. <span class="pill">${esc(q.subject)}</span></b><span class="mu">+${e.m} / −${e.n}</span></div>
 <pre style="font-size:17px;margin:12px 0">${esc(q.q)}</pre>${figs(q)}${q.options.map((o,j)=>`<button class="opt ${e.ans[i]===j?'sel':''}" onclick="pick(${j})">${String.fromCharCode(65+j)}. ${esc(o)}</button>`).join('')}
 <div class="row" style="margin-top:12px"><button class="k" onclick="S.ex.mk[S.ex.cur]=0;sn()">Save &amp; Next</button><button class="s" onclick="clr()">Clear Response</button><button class="p" onclick="mr()">Mark for Review &amp; Next</button></div>
@@ -178,15 +200,15 @@ function vExam(){const e=S.ex,i=e.cur,q=e.qs[i];
 function cnt(){const e=S.ex,c=[0,0,0,0,0];e.qs.forEach((_,i)=>c[stat(e,i)]++);return{ans:e.ans.filter(x=>x!==null).length,mk:c[3]+c[4]}}
 function askSubmit(){const e=S.ex,c=cnt();$('#modal').innerHTML=`<div class="mo"><div><h3 style="margin-top:0">Submit test?</h3><p>Total: <b>${e.qs.length}</b><br>Answered: <b>${c.ans}</b><br>Unanswered: <b>${e.qs.length-c.ans}</b><br>Marked for review: <b>${c.mk}</b><br>Time remaining: <b>${hms(rem())}</b></p><div class="row"><button class="r" onclick="submit(false)">Yes, Submit</button><button class="s" onclick="$('#modal').innerHTML=''">Continue exam</button></div></div></div>`}
 function submit(auto){
- const e=S.ex;if(e.done)return;e.done=true;lap();clearInterval(tick);$('#modal').innerHTML='';
- const used=Math.min(e.dur,Math.round((Date.now()-e.start)/1000));
+ const e=S.ex;if(e.done)return;e.done=true;if(!e.pa)lap();clearInterval(tick);$('#modal').innerHTML='';
+ const used=Math.min(e.dur,Math.round(((e.pa||Date.now())-e.start)/1000));
  let sc=0,C=0,W=0,U=0,sub={},dif={},top={};
  e.qs.forEach((q,i)=>{const a=e.ans[i],s=sub[q.subject]??={score:0,max:0,c:0,t:0},d=dif[q.difficulty||'Medium']??={c:0,t:0},t=top[q.topic||'General']??={c:0,n:0};
   s.max+=e.m;s.t++;d.t++;t.n++;
   if(a===null)U++;else if(a===q.answer){sc+=e.m;C++;s.score+=e.m;s.c++;d.c++;t.c++}else{sc-=e.n;W++;s.score-=e.n}});
  const r={id:Date.now(),date:Date.now(),name:e.name,score:+sc.toFixed(2),max:e.qs.length*e.m,C,W,U,att:C+W,tot:e.qs.length,acc:C+W?+(C/(C+W)*100).toFixed(1):0,used,left:e.dur-used,mk:cnt().mk,sub,dif,top,avgT:+(used/e.qs.length).toFixed(1),auto};
  S.res=r;S.hist.push({...r});sv('ep_hist',S.hist);try{localStorage.removeItem('ep_exam')}catch{}
- S.explain=false;S.view='res';render();
+ S.explain=false;S.exp={};S.view='res';render();
 }
 const bar=(l,v,m,c)=>`<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span>${esc(l)}</span><b>${v}${m!=null?' / '+m:''}</b></div><div class="bar"><div style="width:${Math.max(0,Math.min(100,m?v/m*100:v))}%;${c?'background:'+c:''}"></div></div></div>`;
 function vRes(){const r=S.res,e=S.ex;return `<div class="c"><h2 style="margin:0">${r.auto?'⏰ Time up — auto-submitted':'Result'}: ${r.score} / ${r.max}</h2><p class="mu">${esc(r.name)}</p>
@@ -194,13 +216,13 @@ function vRes(){const r=S.res,e=S.ex;return `<div class="c"><h2 style="margin:0"
 <div class="g"><div class="c"><b>Correct / Incorrect / Unattempted</b>${bar('Correct',r.C,r.tot,'var(--ok)')}${bar('Incorrect',r.W,r.tot,'var(--no)')}${bar('Unattempted',r.U,r.tot,'#94a3b8')}</div>
 <div class="c"><b>Subject-wise marks</b>${Object.entries(r.sub).map(([k,v])=>bar(k,+v.score.toFixed(2),v.max)).join('')}</div>
 <div class="c"><b>By difficulty (correct)</b>${Object.entries(r.dif).map(([k,v])=>bar(k,v.c,v.t)).join('')}</div></div>
-<div class="c"><b>Would you like to view detailed explanations for each question?</b><p class="row"><button onclick="S.filter='all';go('rev')">Yes, Show Detailed Analysis</button><button class="s" onclick="go('home')">Maybe Later</button></p></div>`}
+${weakCard()}<div class="c"><b>Would you like to view detailed explanations for each question?</b><p class="row"><button onclick="S.filter='all';go('rev')">Yes, Show Detailed Analysis</button><button class="s" onclick="go('home')">Maybe Later</button></p></div>`}
 function vRev(){const e=S.ex,f=S.filter,L=['all','correct','wrong','unatt','mark'],N=['All Questions','Correct Answers','Incorrect Answers','Unattempted','Marked for Review'];
  return `<div class="row">${L.map((x,i)=>`<button class="${f===x?'':'s'}" onclick="S.filter='${x}';render()">${N[i]}</button>`).join('')}</div>`+e.qs.map((q,i)=>{const a=e.ans[i],ok=a===q.answer,k=a===null?'unatt':ok?'correct':'wrong';
  if(f!=='all'&&f!==k&&!(f==='mark'&&e.mk[i]))return'';
  return `<div class="c"><b>Q${i+1}.</b> <span class="pill">${esc(q.subject)} · ${esc(q.difficulty||'')}</span> <span class="pill" style="background:${k==='correct'?'var(--ok);color:#fff':k==='wrong'?'var(--no);color:#fff':'var(--bd)'}">${k==='correct'?'Correct':k==='wrong'?'Incorrect':'Unattempted'}</span><pre style="margin:8px 0">${esc(q.q)}</pre>${figs(q)}
  ${q.options.map((o,j)=>`<div class="opt ${j===q.answer?'good':j===a?'bad':''}" style="margin:4px 0;padding:8px 12px;border-radius:8px">${String.fromCharCode(65+j)}. ${esc(o)}${j===q.answer?' ✔ correct':''}${j===a&&j!==q.answer?' ✘ your answer':''}${j===a&&j===q.answer?' (your answer)':''}</div>`).join('')}
- <p><b>Explanation:</b><pre>${esc(q.explanation)}</pre></p><p><b>Formula / concept:</b> ${esc(q.formula||'—')}</p>${q.trick?`<p><b>Shortcut:</b> ${esc(q.trick)}</p>`:''}</div>`}).join('')}
+ <p><b>Explanation:</b><pre>${esc(q.explanation)}</pre></p><p><b>Formula / concept:</b> ${esc(q.formula||'—')}</p>${q.trick?`<p><b>Shortcut:</b> ${esc(q.trick)}</p>`:''}<button class="s" onclick="explainQ(${i})">📖 Textbook explanation</button>${S.exp[i]?expHtml(S.exp[i]):''}</div>`}).join('')}
 function vHist(){const H=S.hist;if(!H.length)return '<div class="c">No completed tests yet.</div>';
  const sub={},top={};H.forEach(h=>{Object.entries(h.sub).forEach(([k,v])=>{(sub[k]??=[]).push(v.max?v.score/v.max*100:0)});Object.entries(h.top||{}).forEach(([k,v])=>{const t=top[k]??={c:0,n:0};t.c+=v.c;t.n+=v.n})});
  const tp=Object.entries(top).map(([k,v])=>[k,v.c/v.n*100]).sort((a,b)=>a[1]-b[1]);
