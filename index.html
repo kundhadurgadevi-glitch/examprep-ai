@@ -39,6 +39,17 @@ const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const $=s=>document.querySelector(s);
 let S={view:'home',busy:null,err:'',paper:'',imgs:[],an:null,qs:null,ex:null,res:null,filter:'all',explain:false,hist:ld('ep_hist',[]),name:ld('ep_name','Candidate')};
 let ai=null,tick=null;
+const nm=x=>String(x||'').toLowerCase().trim();
+const okVis=(x,sl)=>{const v=nm(sl.visual);if(!v||v==='none')return true;if(v.includes('table'))return Array.isArray(x.table)&&x.table.length>1;return typeof x.svg==='string'&&x.svg.includes('<svg')};
+async function blueprint(an){
+ const P=S.pgs.filter(p=>p.img),ch=[];for(let i=0;i<P.length;i+=4)ch.push(P.slice(i,i+4));
+ if(!P.length)return[];let done=0,out=[];const names=an.subjects.map(s=>s.name).join(' | '),q=ch.slice();
+ await Promise.all([0,1].map(async()=>{while(q.length){const c=q.shift();
+  try{const r=await J(`These are pages of an exam question paper. List EVERY question that STARTS on these pages, in order, as a JSON array of {"n":question number (int),"subject":one of [${names}],"topic":str,"difficulty":"Easy|Medium|Hard","visual":"none|table|bar graph|line graph|pie chart|diagram|other figure","vdesc":"what the table/graph/figure shows: type, categories, approximate size; empty if none"}. Set visual only if the question itself contains a table, graph, chart or figure.\nText for reference:\n${c.map(p=>p.t).join('\n').slice(0,12000)}`,{images:c.map(p=>p.img)});if(Array.isArray(r))out.push(...r.filter(x=>x&&x.n))}catch(e){}
+  done++;S.busy=`Scanning every page for graphs and tables… ${done}/${ch.length}`;render()}}));
+ const seen=new Set();return out.sort((a,b)=>a.n-b.n).filter(x=>!seen.has(x.n)&&seen.add(x.n));
+}
+function bpSum(){const b=S.bp||[];if(!b.length)return'<p class="mu">No page-by-page map was made; visuals follow the per-subject description.</p>';const c={};b.forEach(x=>{const v=nm(x.visual);if(v&&v!=='none')c[v]=(c[v]||0)+1});const n=Object.values(c).reduce((x,y)=>x+y,0);return `<p>📊 Scanned all pages: ${b.length} questions found, <b>${n}</b> with visuals${n?' ('+Object.entries(c).map(([k,v])=>v+' '+esc(k)).join(', ')+')':''}. The mock test puts a matching visual at the same question positions.</p>`}
 const DEMO=[
 ["Mathematics","Easy","Algebra","If x²−5x+6=0, the sum of the roots is",["5","6","−5","1"],0,"Sum of roots = −b/a = 5.","Sum = −b/a","Read b and a directly."],
 ["Mathematics","Medium","Calculus","d/dx (x²·sin x) at x=0 equals",["0","1","2","π"],0,"Product rule: 2x·sin x + x²·cos x → 0 at x=0.","(uv)′=u′v+uv′","Both terms carry x."],
@@ -80,42 +91,45 @@ async function upload(f){
  if(!window.pdfjsLib){S.err='PDF reader failed to load. Check your internet connection and retry.';return render()}
  try{
   S.busy='Reading PDF…';render();
-  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';
-  for(let i=1;i<=pdf.numPages&&t.length<60000;i++){const p=await pdf.getPage(i);t+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+'\n'}
-  S.imgs=[];
-  if(t.trim().length<300){
-   const m=await getAI(),lim=m.limits?await m.limits():{};
-   if(!lim.images)throw Error('This looks like a scanned PDF and image reading is unavailable here. Use a text-based PDF.');
-   S.busy='Scanned PDF detected — preparing pages for OCR…';render();
-   for(let i=1;i<=Math.min(pdf.numPages,8);i++){const p=await pdf.getPage(i),vp=p.getViewport({scale:1.3}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;S.imgs.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.7)))}
-  }
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';S.bp=null;S.pgs=[];
+  for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i),pt=(await p.getTextContent()).items.map(x=>x.str).join(' ');S.pgs.push({t:pt});if(t.length<60000)t+=pt+'\n'}
+  S.imgs=[];const scanned=t.trim().length<300;
+  const m=await getAI(),lim=m.limits?await m.limits():{};
+  if(scanned&&!lim.images)throw Error('This looks like a scanned PDF and image reading is unavailable here. Use a text-based PDF.');
+  if(lim.images){S.busy=scanned?'Scanned PDF detected — preparing pages…':'Preparing pages so tables and graphs can be read…';render();
+   for(let i=1;i<=Math.min(pdf.numPages,40);i++){S.busy=`Preparing pages… ${i}/${Math.min(pdf.numPages,40)}`;render();const p=await pdf.getPage(i),vp=p.getViewport({scale:scanned?1.2:1}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;S.pgs[i-1].img=await new Promise(r=>c.toBlob(r,'image/jpeg',.55))}
+   S.imgs=S.pgs.slice(0,4).map(p=>p.img).filter(Boolean)}
   S.paper=t.slice(0,60000);S.busy='AI is analysing the question paper…';render();
-  const sch='{"examName":str,"totalQuestions":int,"subjects":[{"name":str,"count":int,"topics":[str]}],"optionsPerQuestion":int,"questionType":str,"marksPerQuestion":number,"negativeMarks":number (positive number, 0 if none),"totalMarks":number,"durationMinutes":int,"difficulty":{"Easy":int,"Medium":int,"Hard":int} (percent),"pattern":str}';
-  const an=await J(`Analyse this exam question paper and extract ACTUAL values only (estimate difficulty). Reply as JSON: ${sch}.\n\nPAPER TEXT:\n${S.paper.slice(0,20000)||'(see attached page images)'}`,S.imgs.length?{images:S.imgs}:{});
+  const sch='{"examName":str,"totalQuestions":int,"subjects":[{"name":str,"count":int,"topics":[str],"visuals":str (describe the tables, graphs, charts, diagrams or figures used by this subject and roughly what % of its questions have them; "none" if none)}],"optionsPerQuestion":int,"questionType":str,"marksPerQuestion":number,"negativeMarks":number (positive number, 0 if none),"totalMarks":number,"durationMinutes":int,"difficulty":{"Easy":int,"Medium":int,"Hard":int} (percent),"pattern":str}';
+  const an=await J(`Analyse this exam question paper and extract ACTUAL values only (estimate difficulty). Reply as JSON: ${sch}.\n\nAlso look at the attached page images for tables, graphs and diagrams.\n\nPAPER TEXT:\n${S.paper.slice(0,20000)||'(see attached page images)'}`,S.imgs.length?{images:S.imgs}:{});
   if(!an||!an.subjects||!an.totalQuestions)throw Error('Could not extract a valid paper pattern from this PDF.');
-  S.an=an;S.qs=null;S.view='an';
+  S.an=an;S.qs=null;S.bp=await blueprint(an);S.view='an';
  }catch(e){S.err=e.message||'PDF could not be read.'}
  S.busy=null;render();
 }
 function vAn(){const a=S.an;return `<div class="c"><h3 style="margin:0">Question Paper Analysis</h3><p class="mu">${esc(a.pattern||'')}. Edit anything that is wrong.</p>
 <div class="g"><div><label>Exam name</label><input id="a_n" value="${esc(a.examName)}"></div><div><label>Options / question</label><input id="a_o" type="number" value="${a.optionsPerQuestion}"></div><div><label>Marks / question</label><input id="a_m" type="number" step=".25" value="${a.marksPerQuestion}"></div><div><label>Negative marks</label><input id="a_g" type="number" step=".25" value="${a.negativeMarks}"></div><div><label>Duration (min)</label><input id="a_d" type="number" value="${a.durationMinutes}"></div><div><label>Type</label><input value="${esc(a.questionType)}" disabled></div></div>
-<label>Subject-wise questions (total ${a.totalQuestions})</label><div class="g">${a.subjects.map((s,i)=>`<div><span class="mu">${esc(s.name)}</span><input type="number" class="a_s" data-i="${i}" value="${s.count}"><span class="mu">${esc((s.topics||[]).slice(0,6).join(', '))}</span></div>`).join('')}</div>
+<label>Subject-wise questions (total ${a.totalQuestions})</label><div class="g">${a.subjects.map((s,i)=>`<div><span class="mu">${esc(s.name)}</span><input type="number" class="a_s" data-i="${i}" value="${s.count}"><span class="mu">${esc((s.topics||[]).slice(0,6).join(', '))}</span><br><span class="mu">Visuals: ${esc(s.visuals||'none')}</span></div>`).join('')}</div>
 <label>Difficulty mix (%)</label><p>${Object.entries(a.difficulty||{}).map(([k,v])=>`<span class="pill">${esc(k)} ${esc(v)}%</span>`).join(' ')}</p>
-<button class="k" onclick="gen()">Generate Mock Test</button></div>`}
+${bpSum()}<button class="k" onclick="gen()">Generate Mock Test</button></div>`}
 
 async function gen(){
  const a=S.an;if(document.getElementById('a_n')){a.examName=$('#a_n').value;a.optionsPerQuestion=+$('#a_o').value||4;a.marksPerQuestion=+$('#a_m').value;a.negativeMarks=+$('#a_g').value;a.durationMinutes=+$('#a_d').value||180;document.querySelectorAll('.a_s').forEach(i=>a.subjects[+i.dataset.i].count=+i.value||0);a.totalQuestions=a.subjects.reduce((x,s)=>x+s.count,0)}
- S.err='';const k=a.optionsPerQuestion,jobs=[];
- a.subjects.forEach(s=>{for(let n=s.count,i=0;n>0;i++){const c=Math.min(5,n);jobs.push({s,c});n-=c}});
+ S.err='';const k=a.optionsPerQuestion,jobs=[],bp=S.bp||[];let ord=0;
+ a.subjects.forEach(s=>{let sl=bp.filter(x=>nm(x.subject)===nm(s.name)).slice(0,s.count);while(sl.length<s.count)sl.push({visual:'none'});
+  sl=sl.map(x=>({...x,ord:ord++}));for(let i=0;i<sl.length;i+=3)jobs.push({s,sl:sl.slice(i,i+3)})});
  let done=0,out=[];
  const run=async j=>{const diff=Object.entries(a.difficulty||{}).map(([x,y])=>x+' '+y+'%').join(', ');
-  const ask=async n=>{const r=await J(`Write ${n} NEW, original, academically correct ${j.s.name} multiple-choice questions for the exam "${a.examName}". Do NOT copy any question from the sample. Match the style/syllabus of this paper (topics: ${(j.s.topics||[]).join(', ')}). Difficulty mix: ${diff}. Exactly ${k} options each, one correct. Plain text/unicode math only, no LaTeX. Reply ONLY as JSON array of {"q":str,"options":[${k} str],"answer":index 0-${k-1},"difficulty":"Easy|Medium|Hard","topic":str,"explanation":"step-by-step","formula":str,"trick":str}.\nSTYLE SAMPLE:\n${S.paper.slice(0,2500)}`,{cache:false});return (Array.isArray(r)?r:[]).filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length===k&&Number.isInteger(x.answer)&&x.answer>=0&&x.answer<k).map(x=>({...x,subject:j.s.name}))};
-  let r=await ask(j.c);if(r.length<j.c)r=r.concat(await ask(j.c-r.length));
-  out.push(...r.slice(0,j.c));done++;S.busy=`Generating questions… ${done}/${jobs.length} batches`;render()};
+  const ask=async sl=>{const r=await J(`Write ${sl.length} NEW, original, academically correct ${j.s.name} multiple-choice questions for the exam "${a.examName}", ONE PER SLOT below, matching each slot's difficulty, topic and visual. Never copy a question from the sample. Overall difficulty mix: ${diff}. Exactly ${k} options each, one correct. Plain text/unicode math only, no LaTeX.\nSLOTS:\n${sl.map((x,i)=>`${i}: ${x.difficulty||'Medium'}, topic ${x.topic||'any'}, visual: ${x.visual||'none'}${x.vdesc?' - '+x.vdesc:''}`).join('\n')}\nVISUAL RULES: visual "table" -> put the data in "table" (array of rows, first row = header). Any graph/chart/diagram/figure -> put ONE self-contained <svg viewBox="0 0 400 260"> string in "svg" (title, labelled axes with tick values, bars/lines/slices with value labels, black strokes, font-size 12, no scripts or images) and make the question answerable from it. visual "none" -> no table/svg. Reply ONLY as JSON array of {"slot":index,"q":str,"options":[${k} str],"answer":index 0-${k-1},"difficulty":"Easy|Medium|Hard","topic":str,"explanation":"step-by-step","formula":str,"trick":str,"table":[[str]] (only if required),"svg":str (only if required)}.\nSTYLE SAMPLE:\n${S.paper.slice(0,2000)}`,{cache:false});
+   return (Array.isArray(r)?r:[]).filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length===k&&Number.isInteger(x.answer)&&x.answer>=0&&x.answer<k&&sl[x.slot]&&okVis(x,sl[x.slot])).map(x=>({...x,subject:j.s.name,ord:sl[x.slot].ord}))};
+  let got=await ask(j.sl);const miss=()=>{const h=new Set(got.map(x=>x.ord));return j.sl.filter(x=>!h.has(x.ord))};
+  if(miss().length)got=got.concat(await ask(miss()));
+  if(miss().length)got=got.concat(await ask(miss().map(x=>({...x,visual:'none',vdesc:''}))));
+  const seen=new Set();out.push(...got.filter(x=>!seen.has(x.ord)&&seen.add(x.ord)));done++;S.busy=`Generating questions… ${done}/${jobs.length} batches`;render()};
  try{S.busy='Generating questions…';render();
   const q=[...jobs];await Promise.all([0,1,2].map(async()=>{while(q.length)await run(q.shift())}));
   if(out.length<a.totalQuestions*0.9)throw Error(`AI produced only ${out.length} of ${a.totalQuestions} valid questions. Please retry.`);
-  S.qs=a.subjects.flatMap(s=>out.filter(x=>x.subject===s.name));S.view='ins'}
+  S.qs=out.sort((x,y)=>x.ord-y.ord);S.view='ins'}
  catch(e){S.err=e.message}S.busy=null;render();
 }
 function demo(){
@@ -140,6 +154,8 @@ function start(){
  q=q.map(x=>{if(!so)return x;const idx=shuf(x.options.map((_,i)=>i));return {...x,options:idx.map(i=>x.options[i]),answer:idx.indexOf(x.answer)}});
  S.ex={name:a.examName,qs:q,ans:q.map(()=>null),vis:q.map(()=>0),mk:q.map(()=>0),tm:q.map(()=>0),cur:0,start:Date.now(),dur:(+$('#i_d').value||a.durationMinutes)*60,m:a.marksPerQuestion,n:a.negativeMarks,ls:Date.now(),done:false};
  S.ex.vis[0]=1;saveEx();S.err='';go('exam');runTimer()}
+function cleanSvg(x){try{const d=new DOMParser().parseFromString(String(x),'image/svg+xml'),r=d.documentElement;if(!r||r.nodeName!=='svg'||d.querySelector('parsererror'))return'';r.querySelectorAll('script,foreignObject,image,use,iframe,a,style').forEach(e=>e.remove());[r,...r.querySelectorAll('*')].forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/javascript:/i.test(a.value)||/^(href|xlink:href)$/i.test(a.name))e.removeAttribute(a.name)}));r.setAttribute('style','max-width:100%;height:auto;color:#111');return new XMLSerializer().serializeToString(r)}catch{return''}}
+function figs(q){let h='';if(Array.isArray(q.table)&&q.table.length&&Array.isArray(q.table[0]))h+=`<div style="overflow-x:auto"><table style="border-collapse:collapse;margin:8px 0">${q.table.map((r,i)=>`<tr>${r.map(c=>`<${i?'td':'th'} style="border:1px solid var(--bd);padding:4px 10px">${esc(c)}</${i?'td':'th'}>`).join('')}</tr>`).join('')}</table></div>`;if(q.svg){const v=cleanSvg(q.svg);if(v)h+=`<div style="max-width:100%;overflow-x:auto;background:#fff;border-radius:8px;padding:6px;margin:8px 0">${v}</div>`}return h}
 const saveEx=()=>sv('ep_exam',S.ex);
 const stat=(e,i)=>!e.vis[i]?0:e.mk[i]&&e.ans[i]!==null?4:e.mk[i]?3:e.ans[i]!==null?2:1;
 const rem=()=>Math.max(0,Math.ceil(S.ex.dur-(Date.now()-S.ex.start)/1000));
@@ -154,7 +170,7 @@ function sn(){jump(S.ex.cur+1<S.ex.qs.length?S.ex.cur+1:S.ex.cur)}
 function mr(){S.ex.mk[S.ex.cur]=1;sn();if(S.ex.cur===S.ex.qs.length-1)render()}
 function vExam(){const e=S.ex,i=e.cur,q=e.qs[i];
  return `<div class="ex"><div class="c" style="margin:0"><div class="row" style="justify-content:space-between"><b>Q${i+1}. <span class="pill">${esc(q.subject)}</span></b><span class="mu">+${e.m} / −${e.n}</span></div>
-<pre style="font-size:17px;margin:12px 0">${esc(q.q)}</pre>${q.options.map((o,j)=>`<button class="opt ${e.ans[i]===j?'sel':''}" onclick="pick(${j})">${String.fromCharCode(65+j)}. ${esc(o)}</button>`).join('')}
+<pre style="font-size:17px;margin:12px 0">${esc(q.q)}</pre>${figs(q)}${q.options.map((o,j)=>`<button class="opt ${e.ans[i]===j?'sel':''}" onclick="pick(${j})">${String.fromCharCode(65+j)}. ${esc(o)}</button>`).join('')}
 <div class="row" style="margin-top:12px"><button class="k" onclick="S.ex.mk[S.ex.cur]=0;sn()">Save &amp; Next</button><button class="s" onclick="clr()">Clear Response</button><button class="p" onclick="mr()">Mark for Review &amp; Next</button></div>
 <div class="row" style="margin-top:8px"><button class="s" onclick="jump(${i-1})" ${i?'':'disabled'}>◀ Previous</button><button class="s" onclick="jump(${i+1})" ${i<e.qs.length-1?'':'disabled'}>Next ▶</button>${e.mk[i]?`<button class="s" onclick="S.ex.mk[${i}]=0;saveEx();render()">Unmark review</button>`:''}</div></div>
 <div class="c" style="margin:0"><b>Question Palette</b><div class="pal" style="margin-top:8px">${e.qs.map((_,j)=>`<button class="s${stat(e,j)} ${j===i?'cur':''}" onclick="jump(${j})">${j+1}</button>`).join('')}</div>
@@ -182,7 +198,7 @@ function vRes(){const r=S.res,e=S.ex;return `<div class="c"><h2 style="margin:0"
 function vRev(){const e=S.ex,f=S.filter,L=['all','correct','wrong','unatt','mark'],N=['All Questions','Correct Answers','Incorrect Answers','Unattempted','Marked for Review'];
  return `<div class="row">${L.map((x,i)=>`<button class="${f===x?'':'s'}" onclick="S.filter='${x}';render()">${N[i]}</button>`).join('')}</div>`+e.qs.map((q,i)=>{const a=e.ans[i],ok=a===q.answer,k=a===null?'unatt':ok?'correct':'wrong';
  if(f!=='all'&&f!==k&&!(f==='mark'&&e.mk[i]))return'';
- return `<div class="c"><b>Q${i+1}.</b> <span class="pill">${esc(q.subject)} · ${esc(q.difficulty||'')}</span> <span class="pill" style="background:${k==='correct'?'var(--ok);color:#fff':k==='wrong'?'var(--no);color:#fff':'var(--bd)'}">${k==='correct'?'Correct':k==='wrong'?'Incorrect':'Unattempted'}</span><pre style="margin:8px 0">${esc(q.q)}</pre>
+ return `<div class="c"><b>Q${i+1}.</b> <span class="pill">${esc(q.subject)} · ${esc(q.difficulty||'')}</span> <span class="pill" style="background:${k==='correct'?'var(--ok);color:#fff':k==='wrong'?'var(--no);color:#fff':'var(--bd)'}">${k==='correct'?'Correct':k==='wrong'?'Incorrect':'Unattempted'}</span><pre style="margin:8px 0">${esc(q.q)}</pre>${figs(q)}
  ${q.options.map((o,j)=>`<div class="opt ${j===q.answer?'good':j===a?'bad':''}" style="margin:4px 0;padding:8px 12px;border-radius:8px">${String.fromCharCode(65+j)}. ${esc(o)}${j===q.answer?' ✔ correct':''}${j===a&&j!==q.answer?' ✘ your answer':''}${j===a&&j===q.answer?' (your answer)':''}</div>`).join('')}
  <p><b>Explanation:</b><pre>${esc(q.explanation)}</pre></p><p><b>Formula / concept:</b> ${esc(q.formula||'—')}</p>${q.trick?`<p><b>Shortcut:</b> ${esc(q.trick)}</p>`:''}</div>`}).join('')}
 function vHist(){const H=S.hist;if(!H.length)return '<div class="c">No completed tests yet.</div>';
