@@ -22,7 +22,7 @@ export default async function handler(req, res) {
     ...images.slice(0, 6).map(d => ({ inlineData: { mimeType: 'image/jpeg', data: d } })),
     { text: prompt + '\n\nReply with ONLY valid JSON.' }
   ];
-  const models = [...new Set([process.env.MODEL, 'gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash-lite'].filter(Boolean))].slice(0, 3);
+  const models = [...new Set([process.env.MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(Boolean))].slice(0, 3);
   let last = 'AI is busy. Please try again in a minute.';
   for (const m of models) {
     try {
