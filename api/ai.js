@@ -22,13 +22,13 @@ export default async function handler(req, res) {
     ...images.slice(0, 6).map(d => ({ inlineData: { mimeType: 'image/jpeg', data: d } })),
     { text: prompt + '\n\nReply with ONLY valid JSON.' }
   ];
-  const models = [...new Set([process.env.MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(Boolean))].slice(0, 3);
+  const models = [...new Set([process.env.MODEL, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'].filter(Boolean))].slice(0, 2);
   let last = 'AI is busy. Please try again in a minute.';
   for (const m of models) {
     try {
       const base = { responseMimeType: 'application/json', maxOutputTokens: 8000 };
-      let { r, d } = await ask(m, { ...base, thinkingConfig: { thinkingLevel: 'low' } }, parts, key, 18000);
-      if (r.status === 400) ({ r, d } = await ask(m, base, parts, key, 18000));
+      let { r, d } = await ask(m, { ...base, thinkingConfig: { thinkingLevel: 'low' } }, parts, key, 24000);
+      if (r.status === 400) ({ r, d } = await ask(m, base, parts, key, 24000));
       if (r.ok) {
         const t = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
         try { return res.status(200).json({ data: JSON.parse(clean(t)) }); } catch { last = 'AI reply was not valid JSON.'; continue; }
