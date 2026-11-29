@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ExamPrep AI</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.svg"><meta name="theme-color" content="#1d4ed8"><meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<style>
+:root{--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mu:#64748b;--pr:#1d4ed8;--bd:#e2e8f0;--ok:#16a34a;--no:#dc2626;--pu:#7c3aed;--wh:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b1220;--card:#162033;--tx:#e5eaf3;--mu:#94a3b8;--pr:#60a5fa;--bd:#2a3750;--wh:#1e293b}}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.w{max-width:1100px;margin:auto;padding:14px}
+.top{background:var(--pr);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.top b{font-size:18px}.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin:12px 0}
+.g{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.st{font-size:26px;font-weight:700;color:var(--pr)}.mu{color:var(--mu);font-size:13px}
+button,.btn{font:inherit;border:0;border-radius:8px;padding:10px 16px;background:var(--pr);color:#fff;cursor:pointer;transition:.15s;display:inline-block}
+button:hover{filter:brightness(1.1)}button.s{background:var(--wh);color:var(--tx);border:1px solid var(--bd)}button.r{background:var(--no)}button.k{background:var(--ok)}button.p{background:var(--pu)}button:disabled{opacity:.5}
+input,select{font:inherit;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);width:100%}
+label{display:block;font-size:13px;color:var(--mu);margin:8px 0 2px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ex{display:grid;grid-template-columns:1fr 280px;gap:12px}@media(max-width:760px){.ex{grid-template-columns:1fr}}
+.tm{font:700 22px ui-monospace,monospace;background:#fff;color:#111;padding:4px 12px;border-radius:8px}.tm.w10{background:#f59e0b}.tm.w5{background:#dc2626;color:#fff;animation:bl 1s infinite}@keyframes bl{50%{opacity:.6}}
+.opt{display:block;width:100%;text-align:left;background:var(--card);color:var(--tx);border:2px solid var(--bd);margin:8px 0}.opt.sel{border-color:var(--pr);background:color-mix(in srgb,var(--pr) 12%,var(--card))}
+.opt.good{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,var(--card))}.opt.bad{border-color:var(--no);background:color-mix(in srgb,var(--no) 15%,var(--card))}
+.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.pal button{padding:8px 0;border-radius:6px;color:#fff;position:relative;font-weight:600}
+.s0{background:#e2e8f0!important;color:#334155!important}.s1{background:var(--no)}.s2{background:var(--ok)}.s3,.s4{background:var(--pu)}.s4::after{content:"✓";position:absolute;right:3px;bottom:0;font-size:11px;color:#4ade80}
+.cur{outline:3px solid var(--pr);outline-offset:1px}.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;margin-top:10px}.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:3px}
+.bar{height:14px;background:var(--bd);border-radius:7px;overflow:hidden}.bar>div{height:100%;background:var(--pr)}
+.mo{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}.mo>div{background:var(--card);padding:20px;border-radius:12px;max-width:420px;width:100%}
+.err{background:#fee2e2;color:#991b1b;padding:10px;border-radius:8px;margin:8px 0}.sp{width:36px;height:36px;border:4px solid var(--bd);border-top-color:var(--pr);border-radius:50%;animation:rt 1s linear infinite;margin:10px auto}@keyframes rt{to{transform:rotate(360deg)}}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bd)}pre{white-space:pre-wrap;font:inherit;margin:4px 0}
+</style></head><body>
+<div id="app"></div><div id="modal"></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const $=s=>document.querySelector(s);
+let S={view:'home',busy:null,err:'',paper:'',imgs:[],an:null,qs:null,ex:null,res:null,filter:'all',explain:false,hist:ld('ep_hist',[]),name:ld('ep_name','Candidate')};
+let ai=null,tick=null;
+const DEMO=[
+["Mathematics","Easy","Algebra","If x²−5x+6=0, the sum of the roots is",["5","6","−5","1"],0,"Sum of roots = −b/a = 5.","Sum = −b/a","Read b and a directly."],
+["Mathematics","Medium","Calculus","d/dx (x²·sin x) at x=0 equals",["0","1","2","π"],0,"Product rule: 2x·sin x + x²·cos x → 0 at x=0.","(uv)′=u′v+uv′","Both terms carry x."],
+["Mathematics","Hard","Probability","Two fair dice are thrown. P(sum = 7) is",["1/6","1/12","5/36","7/36"],0,"6 favourable outcomes of 36 = 1/6.","P = favourable/total","Sum 7 is the most likely sum."],
+["Physics","Easy","Kinematics","A body moving at 10 m/s accelerates at 2 m/s² for 5 s. Final speed is",["20 m/s","15 m/s","25 m/s","10 m/s"],0,"v = u + at = 10 + 10 = 20.","v=u+at","Add 10."],
+["Physics","Medium","Work-Energy","Kinetic energy of a 2 kg body at 3 m/s is",["9 J","6 J","18 J","3 J"],0,"KE = ½·2·9 = 9 J.","KE=½mv²","½·m cancels the 2."],
+["Physics","Hard","Optics","A convex lens f=20 cm forms a real image of equal size. Object distance is",["40 cm","20 cm","10 cm","30 cm"],0,"Equal size means u=v=2f = 40 cm.","1/f=1/v−1/u","Equal size ⇒ 2f."],
+["Chemistry","Easy","Atomic structure","Atomic number of carbon is",["6","12","8","14"],0,"Carbon has 6 protons.","Z = protons","Remember: C=6."],
+["Chemistry","Medium","Mole concept","Moles in 36 g of water (M=18)",["2","1","3","0.5"],0,"36/18 = 2.","n = m/M","Divide by 18."],
+["Chemistry","Hard","Equilibrium","pH of 0.001 M HCl is",["3","1","11","2"],0,"[H⁺]=10⁻³ → pH 3.","pH=−log[H⁺]","Exponent magnitude."]];
+
+function render(){
+ const v=S.view,a=$('#app');let h=`<div class="top"><b>📘 ExamPrep AI</b>`;
+ if(v==='exam'){const e=S.ex;h=`<div class="top"><span class="tm" id="tm">--:--:--</span><b>${esc(e.name)}</b><span>${esc(S.name)}</span><button class="r" onclick="askSubmit()">Submit Test</button>`}
+ else h+=`<span class="row">${v!=='home'?'<button class="s" onclick="go(\'home\')">Home</button>':''}<button class="s" onclick="go(\'hist\')">Performance</button></span>`;
+ h+=`</div><div class="w">`;
+ if(S.err)h+=`<div class="err">${esc(S.err)}</div>`;
+ if(S.busy)h+=`<div class="c" style="text-align:center"><div class="sp"></div>${esc(S.busy)}</div>`;
+ else h+=({home:vHome,an:vAn,ins:vIns,exam:vExam,res:vRes,rev:vRev,hist:vHist})[v]();
+ a.innerHTML=h+'</div>';updTimer();
+}
+function go(v){S.view=v;S.err='';render();scrollTo(0,0)}
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function vHome(){const H=S.hist;return `<div class="c"><h2 style="margin:0">Welcome, ${esc(S.name)} 👋</h2><p class="mu">Upload a previous question paper (PDF). AI analyses its pattern and builds a fresh mock test in the same format.</p>
+<label>Your name</label><input value="${esc(S.name)}" onchange="S.name=this.value||'Candidate';sv('ep_name',S.name)" style="max-width:260px">
+<div class="row" style="margin-top:12px"><label class="btn" style="margin:0;color:#fff">⬆ Upload Question Paper (PDF)<input type="file" accept="application/pdf" hidden onchange="upload(this.files[0])"></label>
+<button class="s" onclick="demo()">Try Demo Mode</button>${S.an&&!S.qs?'<button class="k" onclick="gen()">Generate Mock Test</button>':''}${S.qs?'<button class="k" onclick="go(\'ins\')">Start / Configure Test</button>':''}</div>
+<p class="mu">Scanned PDFs are read visually by the AI. Math is shown in plain text/unicode.</p></div>
+<div class="g"><div class="c"><div class="st">${H.length}</div><div class="mu">Tests Completed</div></div><div class="c"><div class="st">${avg(H.map(x=>x.score/x.max*100)).toFixed(1)}%</div><div class="mu">Average Score</div></div><div class="c"><div class="st">${avg(H.map(x=>x.acc)).toFixed(1)}%</div><div class="mu">Average Accuracy</div></div></div>
+<div class="c"><b>Previous Mock Tests</b>${H.length?H.slice().reverse().slice(0,6).map(x=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--bd);padding:6px 0"><span>${esc(x.name)}<br><span class="mu">${new Date(x.date).toLocaleString()}</span></span><b>${x.score}/${x.max}</b></div>`).join(''):'<p class="mu">No tests yet.</p>'}</div>`}
+
+const server={limits:async()=>({images:true}),json:async(p,o={})=>{const im=await Promise.all((o.images||[]).map(b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)})));let r,d;for(let t=0;t<4;t++){try{r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:p,images:im})})}catch{throw Error('No internet connection or server unreachable.')}d=await r.json().catch(()=>({}));if(r.status!==429)break;await new Promise(x=>setTimeout(x,9000))}if(!r.ok)throw Error(d.error||'AI request failed ('+r.status+')');return d.data}};
+async function getAI(){if(!ai){try{ai=window.claude?await claude.use('sample'):null}catch{ai=null}if(!ai)ai=server}return ai}
+const J=async(p,o)=>{const m=await getAI();try{return await m.json(p,o)}catch(e){throw Error(e.code==='not_granted'?'AI permission was declined. Use Demo Mode or allow it.':e.code==='rate_limited'?'Rate limited — wait a moment and retry.':(e.message||'AI request failed. Check your connection and retry.'))}};
+
+async function upload(f){
+ if(!f)return;S.err='';
+ if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){S.err='Only PDF files are supported.';return render()}
+ if(!window.pdfjsLib){S.err='PDF reader failed to load. Check your internet connection and retry.';return render()}
+ try{
+  S.busy='Reading PDF…';render();
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;let t='';
+  for(let i=1;i<=pdf.numPages&&t.length<60000;i++){const p=await pdf.getPage(i);t+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+'\n'}
+  S.imgs=[];
+  if(t.trim().length<300){
+   const m=await getAI(),lim=m.limits?await m.limits():{};
+   if(!lim.images)throw Error('This looks like a scanned PDF and image reading is unavailable here. Use a text-based PDF.');
+   S.busy='Scanned PDF detected — preparing pages for OCR…';render();
+   for(let i=1;i<=Math.min(pdf.numPages,8);i++){const p=await pdf.getPage(i),vp=p.getViewport({scale:1.3}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await p.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;S.imgs.push(await new Promise(r=>c.toBlob(r,'image/jpeg',.7)))}
+  }
+  S.paper=t.slice(0,60000);S.busy='AI is analysing the question paper…';render();
+  const sch='{"examName":str,"totalQuestions":int,"subjects":[{"name":str,"count":int,"topics":[str]}],"optionsPerQuestion":int,"questionType":str,"marksPerQuestion":number,"negativeMarks":number (positive number, 0 if none),"totalMarks":number,"durationMinutes":int,"difficulty":{"Easy":int,"Medium":int,"Hard":int} (percent),"pattern":str}';
+  const an=await J(`Analyse this exam question paper and extract ACTUAL values only (estimate difficulty). Reply as JSON: ${sch}.\n\nPAPER TEXT:\n${S.paper||'(see attached page images)'}`,S.imgs.length?{images:S.imgs}:{});
+  if(!an||!an.subjects||!an.totalQuestions)throw Error('Could not extract a valid paper pattern from this PDF.');
+  S.an=an;S.qs=null;S.view='an';
+ }catch(e){S.err=e.message||'PDF could not be read.'}
+ S.busy=null;render();
+}
+function vAn(){const a=S.an;return `<div class="c"><h3 style="margin:0">Question Paper Analysis</h3><p class="mu">${esc(a.pattern||'')}. Edit anything that is wrong.</p>
+<div class="g"><div><label>Exam name</label><input id="a_n" value="${esc(a.examName)}"></div><div><label>Options / question</label><input id="a_o" type="number" value="${a.optionsPerQuestion}"></div><div><label>Marks / question</label><input id="a_m" type="number" step=".25" value="${a.marksPerQuestion}"></div><div><label>Negative marks</label><input id="a_g" type="number" step=".25" value="${a.negativeMarks}"></div><div><label>Duration (min)</label><input id="a_d" type="number" value="${a.durationMinutes}"></div><div><label>Type</label><input value="${esc(a.questionType)}" disabled></div></div>
+<label>Subject-wise questions (total ${a.totalQuestions})</label><div class="g">${a.subjects.map((s,i)=>`<div><span class="mu">${esc(s.name)}</span><input type="number" class="a_s" data-i="${i}" value="${s.count}"><span class="mu">${esc((s.topics||[]).slice(0,6).join(', '))}</span></div>`).join('')}</div>
+<label>Difficulty mix (%)</label><p>${Object.entries(a.difficulty||{}).map(([k,v])=>`<span class="pill">${esc(k)} ${esc(v)}%</span>`).join(' ')}</p>
+<button class="k" onclick="gen()">Generate Mock Test</button></div>`}
+
+async function gen(){
+ const a=S.an;if(document.getElementById('a_n')){a.examName=$('#a_n').value;a.optionsPerQuestion=+$('#a_o').value||4;a.marksPerQuestion=+$('#a_m').value;a.negativeMarks=+$('#a_g').value;a.durationMinutes=+$('#a_d').value||180;document.querySelectorAll('.a_s').forEach(i=>a.subjects[+i.dataset.i].count=+i.value||0);a.totalQuestions=a.subjects.reduce((x,s)=>x+s.count,0)}
+ S.err='';const k=a.optionsPerQuestion,jobs=[];
+ a.subjects.forEach(s=>{for(let n=s.count,i=0;n>0;i++){const c=Math.min(8,n);jobs.push({s,c});n-=c}});
+ let done=0,out=[];
+ const run=async j=>{const diff=Object.entries(a.difficulty||{}).map(([x,y])=>x+' '+y+'%').join(', ');
+  const ask=async n=>{const r=await J(`Write ${n} NEW, original, academically correct ${j.s.name} multiple-choice questions for the exam "${a.examName}". Do NOT copy any question from the sample. Match the style/syllabus of this paper (topics: ${(j.s.topics||[]).join(', ')}). Difficulty mix: ${diff}. Exactly ${k} options each, one correct. Plain text/unicode math only, no LaTeX. Reply ONLY as JSON array of {"q":str,"options":[${k} str],"answer":index 0-${k-1},"difficulty":"Easy|Medium|Hard","topic":str,"explanation":"step-by-step","formula":str,"trick":str}.\nSTYLE SAMPLE:\n${S.paper.slice(0,2500)}`,{cache:false});return (Array.isArray(r)?r:[]).filter(x=>x&&x.q&&Array.isArray(x.options)&&x.options.length===k&&Number.isInteger(x.answer)&&x.answer>=0&&x.answer<k).map(x=>({...x,subject:j.s.name}))};
+  let r=await ask(j.c);if(r.length<j.c)r=r.concat(await ask(j.c-r.length));
+  out.push(...r.slice(0,j.c));done++;S.busy=`Generating questions… ${done}/${jobs.length} batches`;render()};
+ try{S.busy='Generating questions…';render();
+  const q=[...jobs];await Promise.all([0,1,2].map(async()=>{while(q.length)await run(q.shift())}));
+  if(out.length<a.totalQuestions*0.9)throw Error(`AI produced only ${out.length} of ${a.totalQuestions} valid questions. Please retry.`);
+  S.qs=a.subjects.flatMap(s=>out.filter(x=>x.subject===s.name));S.view='ins'}
+ catch(e){S.err=e.message}S.busy=null;render();
+}
+function demo(){
+ S.an={examName:'Demo Mock Test (sample questions)',totalQuestions:9,subjects:['Mathematics','Physics','Chemistry'].map(n=>({name:n,count:3,topics:[]})),optionsPerQuestion:4,questionType:'MCQ',marksPerQuestion:1,negativeMarks:0.25,durationMinutes:15,difficulty:{Easy:33,Medium:33,Hard:34}};
+ S.qs=DEMO.map(d=>({subject:d[0],difficulty:d[1],topic:d[2],q:d[3],options:d[4],answer:d[5],explanation:d[6],formula:d[7],trick:d[8]}));S.err='';go('ins')}
+
+function vIns(){const a=S.an;return `<div class="c"><h3 style="margin:0">Instructions – ${esc(a.examName)}</h3>
+<p>Questions: <b>${S.qs.length}</b> · Marks: <b>${a.marksPerQuestion}</b> each · Negative: <b>−${a.negativeMarks}</b> · Options: <b>${a.optionsPerQuestion}</b></p>
+<ul><li>Timer starts when you press Start and survives page refresh.</li><li>Colours: grey not visited, red not answered, green answered, purple marked for review (✓ = answered &amp; marked).</li><li>Exam auto-submits at 00:00:00. Answers marked for review are still evaluated.</li></ul>
+<div class="g"><div><label>Duration (minutes)</label><input id="i_d" type="number" value="${a.durationMinutes}"></div>
+<div><label>Questions</label><input id="i_q" type="number" max="${S.qs.length}" value="${S.qs.length}"></div></div>
+<label>Subjects</label><div class="row">${a.subjects.map(s=>`<label style="display:inline;color:var(--tx)"><input type="checkbox" class="i_s" value="${esc(s.name)}" checked style="width:auto"> ${esc(s.name)}</label>`).join('')}</div>
+<div class="row" style="margin-top:8px"><label style="display:inline;color:var(--tx)"><input type="checkbox" id="i_r" style="width:auto"> Random question order</label><label style="display:inline;color:var(--tx)"><input type="checkbox" id="i_o" style="width:auto"> Shuffle options</label></div>
+<p class="row"><button class="k" onclick="start()">Start Examination</button><button class="s" onclick="gen()">Generate another mock test</button></p></div>`}
+
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+function start(){
+ const a=S.an,subs=[...document.querySelectorAll('.i_s:checked')].map(x=>x.value);
+ let q=S.qs.filter(x=>subs.includes(x.subject));if(!q.length){S.err='Select at least one subject.';return render()}
+ if($('#i_r').checked)q=shuf(q);q=q.slice(0,Math.max(1,+$('#i_q').value||q.length));
+ const so=$('#i_o').checked;
+ q=q.map(x=>{if(!so)return x;const idx=shuf(x.options.map((_,i)=>i));return {...x,options:idx.map(i=>x.options[i]),answer:idx.indexOf(x.answer)}});
+ S.ex={name:a.examName,qs:q,ans:q.map(()=>null),vis:q.map(()=>0),mk:q.map(()=>0),tm:q.map(()=>0),cur:0,start:Date.now(),dur:(+$('#i_d').value||a.durationMinutes)*60,m:a.marksPerQuestion,n:a.negativeMarks,ls:Date.now(),done:false};
+ S.ex.vis[0]=1;saveEx();S.err='';go('exam');runTimer()}
+const saveEx=()=>sv('ep_exam',S.ex);
+const stat=(e,i)=>!e.vis[i]?0:e.mk[i]&&e.ans[i]!==null?4:e.mk[i]?3:e.ans[i]!==null?2:1;
+const rem=()=>Math.max(0,Math.ceil(S.ex.dur-(Date.now()-S.ex.start)/1000));
+const hms=s=>[s/3600|0,(s%3600)/60|0,s%60].map(x=>String(x).padStart(2,'0')).join(':');
+function updTimer(){const t=$('#tm');if(!t||!S.ex)return;const r=rem();t.textContent=hms(r);t.className='tm'+(r<300?' w5':r<600?' w10':'')}
+function runTimer(){clearInterval(tick);tick=setInterval(()=>{if(S.view!=='exam')return clearInterval(tick);updTimer();if(rem()<=0)submit(true)},1000)}
+function lap(){const e=S.ex,n=Date.now();e.tm[e.cur]+=(n-e.ls)/1000;e.ls=n}
+function jump(i){const e=S.ex;if(i<0||i>=e.qs.length)return;lap();e.cur=i;e.vis[i]=1;saveEx();render()}
+function pick(o){const e=S.ex;e.ans[e.cur]=o;saveEx();render()}
+function clr(){const e=S.ex;e.ans[e.cur]=null;saveEx();render()}
+function sn(){jump(S.ex.cur+1<S.ex.qs.length?S.ex.cur+1:S.ex.cur)}
+function mr(){S.ex.mk[S.ex.cur]=1;sn();if(S.ex.cur===S.ex.qs.length-1)render()}
+function vExam(){const e=S.ex,i=e.cur,q=e.qs[i];
+ return `<div class="ex"><div class="c" style="margin:0"><div class="row" style="justify-content:space-between"><b>Q${i+1}. <span class="pill">${esc(q.subject)}</span></b><span class="mu">+${e.m} / −${e.n}</span></div>
+<pre style="font-size:17px;margin:12px 0">${esc(q.q)}</pre>${q.options.map((o,j)=>`<button class="opt ${e.ans[i]===j?'sel':''}" onclick="pick(${j})">${String.fromCharCode(65+j)}. ${esc(o)}</button>`).join('')}
+<div class="row" style="margin-top:12px"><button class="k" onclick="S.ex.mk[S.ex.cur]=0;sn()">Save &amp; Next</button><button class="s" onclick="clr()">Clear Response</button><button class="p" onclick="mr()">Mark for Review &amp; Next</button></div>
+<div class="row" style="margin-top:8px"><button class="s" onclick="jump(${i-1})" ${i?'':'disabled'}>◀ Previous</button><button class="s" onclick="jump(${i+1})" ${i<e.qs.length-1?'':'disabled'}>Next ▶</button>${e.mk[i]?`<button class="s" onclick="S.ex.mk[${i}]=0;saveEx();render()">Unmark review</button>`:''}</div></div>
+<div class="c" style="margin:0"><b>Question Palette</b><div class="pal" style="margin-top:8px">${e.qs.map((_,j)=>`<button class="s${stat(e,j)} ${j===i?'cur':''}" onclick="jump(${j})">${j+1}</button>`).join('')}</div>
+<div class="lg"><span><i class="s0"></i>Not visited</span><span><i style="background:var(--no)"></i>Not answered</span><span><i style="background:var(--ok)"></i>Answered</span><span><i style="background:var(--pu)"></i>Marked</span></div></div></div>`}
+function cnt(){const e=S.ex,c=[0,0,0,0,0];e.qs.forEach((_,i)=>c[stat(e,i)]++);return{ans:e.ans.filter(x=>x!==null).length,mk:c[3]+c[4]}}
+function askSubmit(){const e=S.ex,c=cnt();$('#modal').innerHTML=`<div class="mo"><div><h3 style="margin-top:0">Submit test?</h3><p>Total: <b>${e.qs.length}</b><br>Answered: <b>${c.ans}</b><br>Unanswered: <b>${e.qs.length-c.ans}</b><br>Marked for review: <b>${c.mk}</b><br>Time remaining: <b>${hms(rem())}</b></p><div class="row"><button class="r" onclick="submit(false)">Yes, Submit</button><button class="s" onclick="$('#modal').innerHTML=''">Continue exam</button></div></div></div>`}
+function submit(auto){
+ const e=S.ex;if(e.done)return;e.done=true;lap();clearInterval(tick);$('#modal').innerHTML='';
+ const used=Math.min(e.dur,Math.round((Date.now()-e.start)/1000));
+ let sc=0,C=0,W=0,U=0,sub={},dif={},top={};
+ e.qs.forEach((q,i)=>{const a=e.ans[i],s=sub[q.subject]??={score:0,max:0,c:0,t:0},d=dif[q.difficulty||'Medium']??={c:0,t:0},t=top[q.topic||'General']??={c:0,n:0};
+  s.max+=e.m;s.t++;d.t++;t.n++;
+  if(a===null)U++;else if(a===q.answer){sc+=e.m;C++;s.score+=e.m;s.c++;d.c++;t.c++}else{sc-=e.n;W++;s.score-=e.n}});
+ const r={id:Date.now(),date:Date.now(),name:e.name,score:+sc.toFixed(2),max:e.qs.length*e.m,C,W,U,att:C+W,tot:e.qs.length,acc:C+W?+(C/(C+W)*100).toFixed(1):0,used,left:e.dur-used,mk:cnt().mk,sub,dif,top,avgT:+(used/e.qs.length).toFixed(1),auto};
+ S.res=r;S.hist.push({...r});sv('ep_hist',S.hist);try{localStorage.removeItem('ep_exam')}catch{}
+ S.explain=false;S.view='res';render();
+}
+const bar=(l,v,m,c)=>`<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span>${esc(l)}</span><b>${v}${m!=null?' / '+m:''}</b></div><div class="bar"><div style="width:${Math.max(0,Math.min(100,m?v/m*100:v))}%;${c?'background:'+c:''}"></div></div></div>`;
+function vRes(){const r=S.res,e=S.ex;return `<div class="c"><h2 style="margin:0">${r.auto?'⏰ Time up — auto-submitted':'Result'}: ${r.score} / ${r.max}</h2><p class="mu">${esc(r.name)}</p>
+<div class="g"><div><div class="st">${r.C}</div><span class="mu">Correct</span></div><div><div class="st" style="color:var(--no)">${r.W}</div><span class="mu">Incorrect</span></div><div><div class="st">${r.att}</div><span class="mu">Attempted</span></div><div><div class="st">${r.U}</div><span class="mu">Unattempted</span></div><div><div class="st">${r.mk}</div><span class="mu">Marked for review</span></div><div><div class="st">${r.acc}%</div><span class="mu">Accuracy</span></div><div><div class="st">${hms(r.used)}</div><span class="mu">Time taken</span></div><div><div class="st">${hms(r.left)}</div><span class="mu">Time left</span></div></div></div>
+<div class="g"><div class="c"><b>Correct / Incorrect / Unattempted</b>${bar('Correct',r.C,r.tot,'var(--ok)')}${bar('Incorrect',r.W,r.tot,'var(--no)')}${bar('Unattempted',r.U,r.tot,'#94a3b8')}</div>
+<div class="c"><b>Subject-wise marks</b>${Object.entries(r.sub).map(([k,v])=>bar(k,+v.score.toFixed(2),v.max)).join('')}</div>
+<div class="c"><b>By difficulty (correct)</b>${Object.entries(r.dif).map(([k,v])=>bar(k,v.c,v.t)).join('')}</div></div>
+<div class="c"><b>Would you like to view detailed explanations for each question?</b><p class="row"><button onclick="S.filter='all';go('rev')">Yes, Show Detailed Analysis</button><button class="s" onclick="go('home')">Maybe Later</button></p></div>`}
+function vRev(){const e=S.ex,f=S.filter,L=['all','correct','wrong','unatt','mark'],N=['All Questions','Correct Answers','Incorrect Answers','Unattempted','Marked for Review'];
+ return `<div class="row">${L.map((x,i)=>`<button class="${f===x?'':'s'}" onclick="S.filter='${x}';render()">${N[i]}</button>`).join('')}</div>`+e.qs.map((q,i)=>{const a=e.ans[i],ok=a===q.answer,k=a===null?'unatt':ok?'correct':'wrong';
+ if(f!=='all'&&f!==k&&!(f==='mark'&&e.mk[i]))return'';
+ return `<div class="c"><b>Q${i+1}.</b> <span class="pill">${esc(q.subject)} · ${esc(q.difficulty||'')}</span> <span class="pill" style="background:${k==='correct'?'var(--ok);color:#fff':k==='wrong'?'var(--no);color:#fff':'var(--bd)'}">${k==='correct'?'Correct':k==='wrong'?'Incorrect':'Unattempted'}</span><pre style="margin:8px 0">${esc(q.q)}</pre>
+ ${q.options.map((o,j)=>`<div class="opt ${j===q.answer?'good':j===a?'bad':''}" style="margin:4px 0;padding:8px 12px;border-radius:8px">${String.fromCharCode(65+j)}. ${esc(o)}${j===q.answer?' ✔ correct':''}${j===a&&j!==q.answer?' ✘ your answer':''}${j===a&&j===q.answer?' (your answer)':''}</div>`).join('')}
+ <p><b>Explanation:</b><pre>${esc(q.explanation)}</pre></p><p><b>Formula / concept:</b> ${esc(q.formula||'—')}</p>${q.trick?`<p><b>Shortcut:</b> ${esc(q.trick)}</p>`:''}</div>`}).join('')}
+function vHist(){const H=S.hist;if(!H.length)return '<div class="c">No completed tests yet.</div>';
+ const sub={},top={};H.forEach(h=>{Object.entries(h.sub).forEach(([k,v])=>{(sub[k]??=[]).push(v.max?v.score/v.max*100:0)});Object.entries(h.top||{}).forEach(([k,v])=>{const t=top[k]??={c:0,n:0};t.c+=v.c;t.n+=v.n})});
+ const tp=Object.entries(top).map(([k,v])=>[k,v.c/v.n*100]).sort((a,b)=>a[1]-b[1]);
+ return `<div class="c"><b>Scores over time</b>${H.map((h,i)=>bar(`#${i+1} ${new Date(h.date).toLocaleDateString()} · acc ${h.acc}% · ${h.avgT}s/q`,h.score,h.max)).join('')}</div>
+ <div class="g"><div class="c"><b>Subject-wise average %</b>${Object.entries(sub).map(([k,v])=>bar(k+(v.length>1?` (${v[0].toFixed(0)}→${v[v.length-1].toFixed(0)}%)`:''),+avg(v).toFixed(1),null)).join('')}</div>
+ <div class="c"><b>Weak topics</b>${tp.slice(0,5).map(([k,v])=>bar(k,+v.toFixed(0),null,'var(--no)')).join('')||'—'}</div><div class="c"><b>Strong topics</b>${tp.slice(-5).reverse().map(([k,v])=>bar(k,+v.toFixed(0),null,'var(--ok)')).join('')||'—'}</div></div>
+ <button class="s" onclick="if(confirm('Clear all history?')){S.hist=[];sv('ep_hist',[]);render()}">Clear history</button>`}
+
+if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+(function init(){const e=ld('ep_exam',null);
+ if(e&&!e.done){S.ex=e;S.an={examName:e.name};if(rem()<=0){render();submit(true);return}S.view='exam';e.ls=Date.now();runTimer()}
+ render()})();
+</script></body></html>
