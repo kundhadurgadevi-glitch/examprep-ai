@@ -14,6 +14,13 @@ async function ask(model, cfg, parts, key, ms) {
 }
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  // Only signed-in users may use the AI (protects your free quota).
+  const SU = process.env.SUPABASE_URL, SA = process.env.SUPABASE_ANON_KEY;
+  if (SU && SA) {
+    const tok = (req.headers.authorization || '').replace('Bearer ', '');
+    const ur = tok ? await fetch(SU + '/auth/v1/user', { headers: { apikey: SA, Authorization: 'Bearer ' + tok } }).catch(() => null) : null;
+    if (!ur || !ur.ok) return res.status(401).json({ error: 'Please sign in to use AI features.' });
+  }
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(500).json({ error: 'Server is missing GEMINI_API_KEY.' });
   const { prompt, images = [] } = req.body || {};
